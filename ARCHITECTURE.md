@@ -1,0 +1,73 @@
+# Architecture
+
+## Request path
+
+One Node service hosts three interfaces. They share a single transactional store. The process boundary stays small enough to run a real Streamable HTTP round trip in tests.
+
+```mermaid
+flowchart LR
+    Browser["Genie web UI"] -->|NDJSON chat| Planner["Genie planner"]
+    Planner -->|SDK client over loopback| MCP["POST /mcp"]
+    External["External MCP client"] -->|Bearer| MCP
+    Browser -->|Profile, cart, history| REST["Commerce REST API"]
+    MCP --> Tools["Zod contracts and commerce handlers"]
+    REST --> Tools
+    Tools --> Catalog["Catalogue and policy checks"]
+    Tools --> Store[(SQLite)]
+    Store -->|Timed status projection| Events["GET /api/events"]
+    Events -->|SSE| Browser
+```
+
+- [server.js](src/server.js) owns HTTP authentication, request validation, rate limits, streams and REST routes.
+- [mcp.js](src/mcp.js) registers the same eight typed operations for each authenticated MCP request. Each stateless transport closes with its response. Result objects are validated and sent as structured content and text.
+- [catalogue.js](src/catalogue.js) loads the immutable data, builds indices, computes travel time and restricts menu visibility and writes.
+- [store.js](src/store.js) owns user sessions, cart edits, revisions, checkout transactions, order history and cancellation.
+- [intent.js](src/intent.js) extracts constraints. [genie.js](src/genie.js) selects the tool sequence, consumes the responses and produces a user-facing answer.
+
+## State and isolation
+
+| Relation | Key and purpose |
+| --- | --- |
+| users | Random ID, optional unique email, salted scrypt verifier, validated profile, cart revision and current conversation state |
+| sessions | SHA-256 digest of an opaque random bearer, owner reference and expiry |
+| lines | One row per owner and dish with a positive bounded quantity |
+| approvals | One outstanding approval per owner with ID digest, cart revision, exact snapshot, expiry and stage |
+| orders | UUID, owner, immutable cart and delivery snapshot, placement and optional cancellation timestamps |
+
+Authentication selects the owner before tool execution. No tool accepts an owner ID. Order reads and cancellations include the owner in the SQL predicate. Guest and evaluation users cannot log in by email. The evaluation path creates new accounts even when two profiles are identical. Data and the active Genie conversation persist across restarts. A pending Genie conversation includes the current approval secret, so the database volume needs the same access protections as an application secret.
+
+## Why confirmation lives in code
+
+A language model can omit a step, retry a call or repeat hostile text. Only the checkout transaction can commit an order. Both HTTP and MCP use that transaction.
+
+1. A successful cart edit or profile replacement increments the revision, drops any approval and clears stale dialog state. Diet, allergen or city changes also clear the cart. A failed replacement rolls back without removing the previous line.
+2. Preview checks ownership, availability, diet, allergens and all lines, then computes the total and ETA from catalogue data. It replaces any previous approval with a new random 256-bit ID bound to this exact snapshot for five minutes.
+3. Placement starts `BEGIN IMMEDIATE`, selects the owner's matching approval and verifies time, revision, restrictions and snapshot. The caller cannot submit a price or override the checks.
+4. If the total is above ₹2,000 or the profile budget, stage one rotates the ID and returns `CONFIRM_AGAIN`. No order is written. The stage-two ID requires another call. Either threshold alone is enough. Both together still need two approvals.
+5. Final placement inserts the order, empties the cart and consumes approval in one commit. A concurrent replay cannot create a second order.
+
+Genie accepts a narrow set of explicit affirmatives only immediately after a preview. Other turns clear the pending conversational approval. A yes to a proposed substitution only requests the preview. In an external client the server proves that the correct preview and required stages occurred. The client must collect consent from the human. A bearer holder can operate their own tools directly.
+
+## When Genie asks and when it acts
+
+The local planner extracts cuisine, dish, merchant, quantity, exclusions, spice bounds, rating, price and ETA. It keeps relevant restrictions across follow-ups. Explicit spending limits use the remaining cart allowance divided by requested servings. “Under” is strict. “Within” is inclusive.
+
+A vague request or missing edit target leads to a single question. Explicit preferences lead to filtered search or menu retrieval. Ranking combines dish and restaurant ratings, delivery time, price, light-meal preferences and a penalty for exceeding the default budget. Browse requests return choices. A concrete ordering request can modify the cart and create a preview. Substitution requires separate consent if the requested dish is unavailable. The agent can still misunderstand unfamiliar phrases, multiple simultaneous edits or unsupported ingredients.
+
+An optional model can parse unfamiliar wording into a small set of search fields. It never picks a tool or authorizes checkout. In the default path no text leaves the service. Genie calls the listener on a fixed loopback address with the current session credential. A per-user lock serializes simultaneous chat turns. Tool summaries sent to the browser omit credentials and confirmation IDs.
+
+The catalogue drops the description field at ingestion. All eight seeded injections are isolated before any ranking, chat or tool output. Restaurant metadata does not participate in the planner's control flow. Profiles act as a floor on restrictions. Even an explicit `nonveg` search cannot loosen a vegetarian profile.
+
+## Simulation and operations
+
+- Travel uses the Haversine distance from the restaurant to supplied coordinates or a city centre. Travel minutes equal the ceiling of distance in kilometres times 60 divided by 25. Dish ETA adds prep minutes. One kitchen prepares cart items concurrently, so cart ETA takes the longest prep plus travel once.
+- The dataset's `is_open` flag is authoritative. A closed restaurant may be inspected, but it cannot accept additions or orders. Hours are informational.
+- Order status advances from PLACED through ACCEPTED, PREPARING and OUT_FOR_DELIVERY to DELIVERED every 30 seconds by default. Deriving phase from the persisted placement timestamp keeps the simulator running across restarts. Cancellation is terminal and restricted to the first two phases. Accelerated simulation time is independent of the displayed delivery estimate.
+- Chat streams tool start, tool result, text deltas and final state using NDJSON. A separate SSE feed checks the owner's order history and cart revision each second and pushes changes, including those made through external MCP sessions. Browser speech input remains editable before submission.
+- Run one replica with durable local storage. For multiple replicas, move state to a shared transactional database, coordinate turns across replicas and replace local event polling with a shared event stream. The current evaluation route creates persistent demo accounts without garbage collection.
+
+## Evaluation and walkthrough
+
+[scripts/eval.js](scripts/eval.js) runs all 40 samples in a disposable database through HTTP. It grades pre-approval order history, response type, requested items and quantities where applicable, menu constraints and the complete post-approval snapshot. It counts refusals only where expected. The grader does not treat missing exact meals as successes.
+
+An early run falsely flagged 17 orders because fields appeared in different JSON key orders in REST and SDK results. The evaluator now compares the full objects structurally. The real unmet bulk order in Pune led to a separate test for the conversation from a quoted alternative through both approvals. The exact request stays a miss. [tests/edge.test.js](tests/edge.test.js) also covers time limits, grouped prices and coordinated exclusions.

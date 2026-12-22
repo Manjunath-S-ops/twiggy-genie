@@ -1,0 +1,32 @@
+{
+  "name": "twiggy-genie",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.16"
+  },
+  "scripts": {
+    "start": "node src/main.js",
+    "dev": "node --watch src/main.js",
+    "test": "node --test tests/*.test.js",
+    "eval": "node scripts/eval.js",
+    "test:browser": "node scripts/browser.js",
+    "test:inspector": "node scripts/inspector.js",
+    "format": "prettier --write src scripts tests public/*.js public/*.html public/*.css"
+  },
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@fontsource-variable/manrope": "^5.3.2",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0",
+    "lucide": "^1.95.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1",
+    "prettier": "^3.10.3"
+  }
+}

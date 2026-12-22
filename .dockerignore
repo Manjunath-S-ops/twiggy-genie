@@ -1,0 +1,9 @@
+*
+!package*.json
+!src/
+!src/**
+!public/
+!public/**
+!data/
+!data/restaurants.json
+!data/dishes.json

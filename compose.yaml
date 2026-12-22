@@ -1,0 +1,13 @@
+services:
+  twiggy:
+    build: .
+    restart: unless-stopped
+    environment:
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - twiggy-data:/app/.runtime
+volumes:
+  twiggy-data:

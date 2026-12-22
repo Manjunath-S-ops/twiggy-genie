@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Twiggy Genie · Food delivery</title>
+    <link rel="icon" href="/genie.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <script defer src="/icons.js"></script>
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <nav>
+        <a class="brand" href="/" aria-label="Twiggy home"
+          ><svg width="37" height="39" viewBox="0 0 40 42" fill="none" aria-hidden="true">
+            <path d="M20 41C16 34 1 25 1 18A19 18 0 0 1 39 18C39 26 25 36 20 41" fill="currentColor" />
+            <path
+              d="M11 13h18M20 9v13q0 8 7 5"
+              stroke="white"
+              stroke-width="4.5"
+              stroke-linecap="round"
+            />
+            <path d="M11 20q1 9 9 10" stroke="white" stroke-width="2.7" stroke-linecap="round" /></svg
+          >twiggy</a
+        >
+        <span class="divider"></span>
+        <button id="city" data-action="preferences" title="Delivery address">
+          <i data-lucide="map-pin"></i><span id="location">Bengaluru</span
+          ><i data-lucide="chevron-down"></i>
+        </button>
+        <div class="spacer"></div>
+        <button data-action="orders" aria-label="Order history" class="orders">
+          <i data-lucide="receipt-text"></i><span>My orders</span>
+        </button>
+        <button id="account" data-action="account">
+          <i data-lucide="circle-user-round"></i><span>Sign in</span>
+        </button>
+      </nav>
+    </header>
+    <main>
+      <section class="panel chat">
+        <div class="chatbar">
+          <div class="genie-title"><i data-lucide="sparkles"></i>Genie</div>
+          <span class="online" title="Online"></span>
+          <div class="spacer"></div>
+          <button
+            id="audio"
+            class="icon"
+            data-action="audio"
+            aria-label="Toggle spoken replies"
+            title="Toggle spoken replies"
+          >
+            <i data-lucide="volume-x"></i>
+          </button>
+          <button class="new" data-action="reset" title="Start a fresh chat, keep your cart">
+            <i data-lucide="square-pen"></i>New chat
+          </button>
+        </div>
+        <div id="scroll">
+          <div id="welcome">
+            <img class="mascot" src="/genie.svg" alt="" />
+            <h1>What are you <span>craving?</span></h1>
+            <p>Tell me what you’re in the mood for. I’ll find it and build your cart.</p>
+            <div class="cards">
+              <button data-text="Something spicy under ₹300">
+                <span class="photo"></span><b>Something spicy</b><span class="caption">Under ₹300</span
+                ><i data-lucide="arrow-up-right"></i>
+              </button>
+              <button data-text="A light and healthy meal in 30 minutes">
+                <span class="photo"></span><b>Light &amp; healthy</b
+                ><span class="caption">Within 30 min</span><i data-lucide="arrow-up-right"></i>
+              </button>
+              <button data-text="A dessert under ₹200">
+                <span class="photo"></span><b>Sweet treat</b><span class="caption">Under ₹200</span
+                ><i data-lucide="arrow-up-right"></i>
+              </button>
+            </div>
+          </div>
+          <div id="messages" role="log" aria-live="polite"></div>
+        </div>
+        <div class="composer">
+          <button id="mobile-cart" data-action="mobile" aria-label="View cart">
+            <i data-lucide="shopping-bag"></i>Cart <span id="count">0</span>
+          </button>
+          <form id="send">
+            <textarea
+              rows="1"
+              aria-label="Message Genie"
+              placeholder="Ask Genie for a dish, cuisine or craving…"
+              maxlength="800"
+              required
+            ></textarea>
+            <button
+              id="mic"
+              class="icon"
+              type="button"
+              data-action="mic"
+              title="Speak your request"
+              aria-label="Speak"
+            >
+              <i data-lucide="mic"></i>
+            </button>
+            <button type="submit" aria-label="Send" class="send"><i data-lucide="arrow-up"></i></button>
+          </form>
+          <small><i data-lucide="shield-check"></i>Genie always asks before placing your order.</small>
+        </div>
+      </section>
+      <aside>
+        <section class="panel basket">
+          <div class="panel-title">
+            <i data-lucide="shopping-bag"></i>
+            <h2>Your cart</h2>
+            <span id="badge">0 items</span
+            ><button class="icon" id="close-cart" data-action="mobile" aria-label="Close cart">
+              <i data-lucide="x"></i>
+            </button>
+          </div>
+          <div id="cart"></div>
+        </section>
+        <section class="panel preferences">
+          <div class="panel-title">
+            <i data-lucide="sliders-horizontal"></i>
+            <h2>Preferences</h2>
+            <button data-action="preferences" class="edit">Edit</button>
+          </div>
+          <div id="prefs"></div>
+        </section>
+      </aside>
+    </main>
+    <dialog aria-label="Details"><div id="modal"></div></dialog>
+    <div id="toast" role="status"></div>
+  </body>
+</html>

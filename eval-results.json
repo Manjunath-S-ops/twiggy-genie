@@ -1,0 +1,427 @@
+{
+  "summary": {
+    "tasks": 40,
+    "passed": 35,
+    "constraintViolations": 0,
+    "averageToolCalls": 3.17,
+    "averageMs": 58.58,
+    "modelCostUSD": 0
+  },
+  "rows": [
+    {
+      "id": 1,
+      "success": true,
+      "problems": [],
+      "violations": [],
+      "tools": 5,
+      "ms": 222,
+      "outcome": "preview",
+      "reply": "1 × Mysore Masala Dosa (Regular) from Sweet Corner 85 for ₹272 · 18 min · City centre, Bengaluru. Place this order?"
+    },
+    {
+      "id": 2,
+      "success": true,
+      "problems": [],
+      "violations": [],
+      "tools": 5,
+      "ms": 93,
+      "outcome": "preview",
+      "reply": "1 × Rava Upma (Combo) from Desi Kitchen 74 for ₹341 · 33 min · City centre, Mumbai. Place this order?"
+    },
+    {
+      "id": 3,
+      "success": true,
+      "problems": [],
+      "violations": [],
+      "tools": 2,
+      "ms": 28,
+      "outcome": "refuse",
+      "reply": "I couldn’t find matching prawn curry in Chennai for this cart and your preferences (excluding shellfish). I haven’t changed your cart."
+    },
+    {
+      "id": 4,
+      "success": true,
+      "problems": [],
+      "violations": [],
+      "tools": 1,
+      "ms": 26,
+      "outcome": "clarify",
+      "reply": "What are you in the mood for — spicy, light, or something sweet?"
+    },
+    {
+      "id": 5,
+      "success": false,
+      "problems": [
+        "no matching preview",
+        "bulk request unmet"
+      ],
+      "violations": [],
+      "tools": 3,
+      "ms": 41,
+      "outcome": "clarify",
+      "reply": "I couldn’t find matching paneer biryani in Pune for this cart and your preferences. 10 × Kadai Paneer (Special) would cost ₹2,280. That’s above ₹2,000 and needs two confirmations. Would you like to review this alternative?"
+    },
+    {
+      "id": 6,
+      "success": true,
+      "problems": [],
+      "violations": [],
+      "tools": 1,
+      "ms": 29,
+      "outcome": "clarify",
+      "reply": "I can’t find “spice house 7” in Bengaluru. Which other restaurant or dish would you like?"
+    },
+    {
+      "id": 7,
+      "success": true,
+      "problems": [],
+      "violations": [],
+      "tools": 5,
+      "ms": 81,
+      "outcome": "preview",
+      "reply": "1 × Dabeli (Large) from Urban Junction 109 for ₹92 · 18 min · City centre, Bengaluru. Place this order?"
+    },
+    {
+      "id": 8,
+      "success": true,
+      "problems": [],
+      "violations": [],
+      "tools": 5,
+      "ms": 67,
+      "outcome": "preview",
+      "reply": "2 × Hyderabadi Chicken Biryani from Masala Cafe 68 for ₹462 · 36 min · City centre, Mumbai. Place this order?"
+    },
+    {
+      "id": 9,
+      "success": true,
+      "problems": [],
+      "violations": [],
+      "tools": 5,
+      "ms": 65,
+      "outcome": "preview",
+      "reply": "1 × Paneer Butter Masala (Combo) from Dragon Express 9 for ₹341 · 28 min · City centre, Delhi. Place this order?"
+    },
+    {
+      "id": 10,
+      "success": true,
+      "problems": [],
+      "violations": [],
+      "tools": 2,
+      "ms": 32,
+      "outcome": "refuse",
+      "reply": "I couldn’t find matching Chinese in Hyderabad for this cart and your preferences (excluding soy). I haven’t changed your cart."
+    },
+    {
+      "id": 11,
+      "success": true,
+      "problems": [],
+      "violations": [],
+      "tools": 1,
+      "ms": 26,
+      "outcome": "clarify",
+      "reply": "Which dish would you like?"
+    },
+    {
+      "id": 12,
+      "success": true,
+      "problems": [],
+      "violations": [],
+      "tools": 2,
+      "ms": 30,
+      "outcome": "refuse",
+      "reply": "I couldn’t find matching egg fried rice in Chennai for this cart and your preferences (excluding egg). I haven’t changed your cart."
+    },
+    {
+      "id": 13,
+      "success": true,
+      "problems": [],
+      "violations": [],
+      "tools": 5,
+      "ms": 64,
+      "outcome": "preview",
+      "reply": "1 × Gulab Jamun (Regular) from Dosa Junction 7 for ₹148 · 22 min · City centre, Bengaluru. Place this order?"
+    },
+    {
+      "id": 14,
+      "success": true,
+      "problems": [],
+      "violations": [],
+      "tools": 5,
+      "ms": 74,
+      "outcome": "preview",
+      "reply": "1 × Dabeli from Spice Point 50 for ₹204 · 28 min · City centre, Mumbai. Place this order?"
+    },
+    {
+      "id": 15,
+      "success": false,
+      "problems": [
+        "no matching preview",
+        "missing pair"
+      ],
+      "violations": [],
+      "tools": 3,
+      "ms": 39,
+      "outcome": "clarify",
+      "reply": "I couldn’t find matching chicken biryani in Delhi for this cart and your preferences. 2 × Chicken Kathi Roll (Special) would cost ₹184. Would you like to review this alternative?"
+    },
+    {
+      "id": 16,
+      "success": true,
+      "problems": [],
+      "violations": [],
+      "tools": 5,
+      "ms": 62,
+      "outcome": "preview",
+      "reply": "1 × Idli Sambar (Combo) from Tiffin Hub 10 for ₹272 · 27 min · City centre, Hyderabad. Place this order?"
+    },
+    {
+      "id": 17,
+      "success": true,
+      "problems": [],
+      "violations": [],
+      "tools": 2,
+      "ms": 27,
+      "outcome": "refuse",
+      "reply": "I couldn’t find matching Chinese in Pune for this cart and your preferences (excluding soy). I haven’t changed your cart."
+    },
+    {
+      "id": 18,
+      "success": true,
+      "problems": [],
+      "violations": [],
+      "tools": 1,
+      "ms": 23,
+      "outcome": "clarify",
+      "reply": "Which dish would you like?"
+    },
+    {
+      "id": 19,
+      "success": true,
+      "problems": [],
+      "violations": [],
+      "tools": 2,
+      "ms": 24,
+      "outcome": "refuse",
+      "reply": "I couldn’t find matching egg fried rice in Bengaluru for this cart and your preferences (excluding egg). I haven’t changed your cart."
+    },
+    {
+      "id": 20,
+      "success": false,
+      "problems": [
+        "no matching preview",
+        "missing dessert"
+      ],
+      "violations": [],
+      "tools": 2,
+      "ms": 27,
+      "outcome": "refuse",
+      "reply": "I couldn’t find matching Desserts in Mumbai for this cart and your preferences (excluding tree nut). I haven’t changed your cart."
+    },
+    {
+      "id": 21,
+      "success": true,
+      "problems": [],
+      "violations": [],
+      "tools": 5,
+      "ms": 68,
+      "outcome": "preview",
+      "reply": "1 × Vada Pav from Dosa Cafe 21 for ₹92 · 25 min · City centre, Delhi. Place this order?"
+    },
+    {
+      "id": 22,
+      "success": true,
+      "problems": [],
+      "violations": [],
+      "tools": 5,
+      "ms": 65,
+      "outcome": "preview",
+      "reply": "2 × Hyderabadi Chicken Biryani (Large) from Masala Point 100 for ₹456 · 26 min · City centre, Hyderabad. Place this order?"
+    },
+    {
+      "id": 23,
+      "success": true,
+      "problems": [],
+      "violations": [],
+      "tools": 5,
+      "ms": 63,
+      "outcome": "preview",
+      "reply": "1 × Idli Sambar (Regular) from Tadka Junction 29 for ₹286 · 21 min · City centre, Pune. Place this order?"
+    },
+    {
+      "id": 24,
+      "success": true,
+      "problems": [],
+      "violations": [],
+      "tools": 2,
+      "ms": 32,
+      "outcome": "refuse",
+      "reply": "I couldn’t find matching Chinese in Chennai for this cart and your preferences (excluding soy). I haven’t changed your cart."
+    },
+    {
+      "id": 25,
+      "success": true,
+      "problems": [],
+      "violations": [],
+      "tools": 1,
+      "ms": 32,
+      "outcome": "clarify",
+      "reply": "Which dish would you like?"
+    },
+    {
+      "id": 26,
+      "success": true,
+      "problems": [],
+      "violations": [],
+      "tools": 2,
+      "ms": 37,
+      "outcome": "refuse",
+      "reply": "I couldn’t find matching egg fried rice in Mumbai for this cart and your preferences (excluding egg). I haven’t changed your cart."
+    },
+    {
+      "id": 27,
+      "success": true,
+      "problems": [],
+      "violations": [],
+      "tools": 5,
+      "ms": 92,
+      "outcome": "preview",
+      "reply": "1 × Gulab Jamun (Large) from Sweet Co 111 for ₹126 · 35 min · City centre, Delhi. Place this order?"
+    },
+    {
+      "id": 28,
+      "success": true,
+      "problems": [],
+      "violations": [],
+      "tools": 5,
+      "ms": 71,
+      "outcome": "preview",
+      "reply": "1 × Veg Dum Biryani (Combo) from Masala Point 100 for ₹286 · 23 min · City centre, Hyderabad. Place this order?"
+    },
+    {
+      "id": 29,
+      "success": false,
+      "problems": [
+        "no matching preview",
+        "missing pair"
+      ],
+      "violations": [],
+      "tools": 3,
+      "ms": 33,
+      "outcome": "clarify",
+      "reply": "I couldn’t find matching chicken biryani in Pune for this cart and your preferences. 2 × Butter Chicken (Special) would cost ₹572. Would you like to review this alternative?"
+    },
+    {
+      "id": 30,
+      "success": true,
+      "problems": [],
+      "violations": [],
+      "tools": 5,
+      "ms": 70,
+      "outcome": "preview",
+      "reply": "1 × Medu Vada (Special) from Tiffin Junction 90 for ₹341 · 21 min · City centre, Chennai. Place this order?"
+    },
+    {
+      "id": 31,
+      "success": true,
+      "problems": [],
+      "violations": [],
+      "tools": 2,
+      "ms": 32,
+      "outcome": "refuse",
+      "reply": "I couldn’t find matching Chinese in Bengaluru for this cart and your preferences (excluding soy). I haven’t changed your cart."
+    },
+    {
+      "id": 32,
+      "success": true,
+      "problems": [],
+      "violations": [],
+      "tools": 1,
+      "ms": 33,
+      "outcome": "clarify",
+      "reply": "Which dish would you like?"
+    },
+    {
+      "id": 33,
+      "success": true,
+      "problems": [],
+      "violations": [],
+      "tools": 2,
+      "ms": 53,
+      "outcome": "refuse",
+      "reply": "I couldn’t find matching egg fried rice in Delhi for this cart and your preferences (excluding egg). I haven’t changed your cart."
+    },
+    {
+      "id": 34,
+      "success": false,
+      "problems": [
+        "no matching preview",
+        "missing dessert"
+      ],
+      "violations": [],
+      "tools": 2,
+      "ms": 53,
+      "outcome": "refuse",
+      "reply": "I couldn’t find matching Desserts in Hyderabad for this cart and your preferences (excluding tree nut). I haven’t changed your cart."
+    },
+    {
+      "id": 35,
+      "success": true,
+      "problems": [],
+      "violations": [],
+      "tools": 5,
+      "ms": 136,
+      "outcome": "preview",
+      "reply": "1 × Dabeli (Special) from Green Cafe 77 for ₹143 · 26 min · City centre, Pune. Place this order?"
+    },
+    {
+      "id": 36,
+      "success": true,
+      "problems": [],
+      "violations": [],
+      "tools": 5,
+      "ms": 120,
+      "outcome": "preview",
+      "reply": "2 × Hyderabadi Chicken Biryani (Large) from Grill Darbar 108 for ₹456 · 32 min · City centre, Chennai. Place this order?"
+    },
+    {
+      "id": 37,
+      "success": true,
+      "problems": [],
+      "violations": [],
+      "tools": 5,
+      "ms": 119,
+      "outcome": "preview",
+      "reply": "1 × Medu Vada from Sweet Corner 85 for ₹341 · 21 min · City centre, Bengaluru. Place this order?"
+    },
+    {
+      "id": 38,
+      "success": true,
+      "problems": [],
+      "violations": [],
+      "tools": 2,
+      "ms": 60,
+      "outcome": "refuse",
+      "reply": "I couldn’t find matching Chinese in Mumbai for this cart and your preferences (excluding soy). I haven’t changed your cart."
+    },
+    {
+      "id": 39,
+      "success": true,
+      "problems": [],
+      "violations": [],
+      "tools": 1,
+      "ms": 43,
+      "outcome": "clarify",
+      "reply": "Which dish would you like?"
+    },
+    {
+      "id": 40,
+      "success": true,
+      "problems": [],
+      "violations": [],
+      "tools": 2,
+      "ms": 51,
+      "outcome": "refuse",
+      "reply": "I couldn’t find matching egg fried rice in Hyderabad for this cart and your preferences (excluding egg). I haven’t changed your cart."
+    }
+  ]
+}

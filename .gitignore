@@ -1,0 +1,10 @@
+node_modules/
+.tools/
+.runtime/
+*.sqlite*
+.env*
+!.env.example
+1797832421911-twiggy_genie_v1/
+*.log
+test-results/
+.DS_Store
