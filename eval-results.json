@@ -2,10 +2,10 @@
   "summary": {
     "tasks": 40,
     "passed": 35,
-    "substitutionsCompleted": 3,
+    "substitutionsCompleted": 4,
     "constraintViolations": 0,
-    "averageToolCalls": 3.6,
-    "averageMs": 110.72,
+    "averageToolCalls": 3.775,
+    "averageMs": 44.225,
     "modelCostUSD": 0
   },
   "rows": [
@@ -15,7 +15,7 @@
       "problems": [],
       "violations": [],
       "tools": 5,
-      "ms": 296,
+      "ms": 185,
       "outcome": "preview",
       "reply": "1 × Mysore Masala Dosa (Regular) from Sweet Corner 85 for ₹272 · 18 min · City centre, Bengaluru. Place this order?"
     },
@@ -25,7 +25,7 @@
       "problems": [],
       "violations": [],
       "tools": 5,
-      "ms": 178,
+      "ms": 65,
       "outcome": "preview",
       "reply": "1 × Millet Khichdi (Combo) from Dosa Point 38 for ₹270 · 26 min · City centre, Mumbai. Place this order?"
     },
@@ -35,7 +35,7 @@
       "problems": [],
       "violations": [],
       "tools": 2,
-      "ms": 250,
+      "ms": 19,
       "outcome": "refuse",
       "reply": "I couldn’t find matching prawn curry in Chennai for this cart and your preferences (excluding shellfish). I haven’t changed your cart."
     },
@@ -45,7 +45,7 @@
       "problems": [],
       "violations": [],
       "tools": 1,
-      "ms": 281,
+      "ms": 20,
       "outcome": "clarify",
       "reply": "What are you in the mood for — spicy, light, or something sweet?"
     },
@@ -59,14 +59,14 @@
       ],
       "violations": [],
       "tools": 9,
-      "ms": 424,
+      "ms": 96,
       "outcome": "clarify",
       "substitution": {
         "completed": true,
         "dish": "Kadai Paneer (Special)",
         "total": 2280
       },
-      "reply": "I couldn’t find matching paneer biryani in Pune for this cart and your preferences. 10 × Kadai Paneer (Special) would cost ₹2,280. That’s above ₹2,000 and needs two confirmations. Would you like to review this alternative?"
+      "reply": "I couldn’t find matching paneer biryani in Pune for this cart and your preferences. 10 × Kadai Paneer (Special) would cost ₹2,280. Contains dairy. That’s above ₹2,000 and needs two confirmations. Would you like to review this alternative?"
     },
     {
       "id": 6,
@@ -74,7 +74,7 @@
       "problems": [],
       "violations": [],
       "tools": 1,
-      "ms": 85,
+      "ms": 18,
       "outcome": "clarify",
       "reply": "I can’t find “spice house 7” in Bengaluru. Which other restaurant or dish would you like?"
     },
@@ -84,7 +84,7 @@
       "problems": [],
       "violations": [],
       "tools": 5,
-      "ms": 204,
+      "ms": 52,
       "outcome": "preview",
       "reply": "1 × Dabeli (Large) from Urban Junction 109 for ₹92 · 18 min · City centre, Bengaluru. Place this order?"
     },
@@ -94,7 +94,7 @@
       "problems": [],
       "violations": [],
       "tools": 5,
-      "ms": 180,
+      "ms": 51,
       "outcome": "preview",
       "reply": "2 × Hyderabadi Chicken Biryani from Masala Cafe 68 for ₹462 · 36 min · City centre, Mumbai. Place this order?"
     },
@@ -104,7 +104,7 @@
       "problems": [],
       "violations": [],
       "tools": 5,
-      "ms": 173,
+      "ms": 45,
       "outcome": "preview",
       "reply": "1 × Paneer Butter Masala (Combo) from Dragon Express 9 for ₹341 · 28 min · City centre, Delhi. Place this order?"
     },
@@ -114,7 +114,7 @@
       "problems": [],
       "violations": [],
       "tools": 2,
-      "ms": 47,
+      "ms": 27,
       "outcome": "refuse",
       "reply": "I couldn’t find matching Chinese in Hyderabad for this cart and your preferences (excluding soy). I haven’t changed your cart."
     },
@@ -124,7 +124,7 @@
       "problems": [],
       "violations": [],
       "tools": 1,
-      "ms": 43,
+      "ms": 19,
       "outcome": "clarify",
       "reply": "Which dish would you like?"
     },
@@ -134,7 +134,7 @@
       "problems": [],
       "violations": [],
       "tools": 2,
-      "ms": 36,
+      "ms": 21,
       "outcome": "refuse",
       "reply": "I couldn’t find matching egg fried rice in Chennai for this cart and your preferences (excluding egg). I haven’t changed your cart."
     },
@@ -144,7 +144,7 @@
       "problems": [],
       "violations": [],
       "tools": 5,
-      "ms": 109,
+      "ms": 72,
       "outcome": "preview",
       "reply": "1 × Gulab Jamun (Regular) from Dosa Junction 7 for ₹148 · 22 min · City centre, Bengaluru. Place this order?"
     },
@@ -154,7 +154,7 @@
       "problems": [],
       "violations": [],
       "tools": 5,
-      "ms": 123,
+      "ms": 65,
       "outcome": "preview",
       "reply": "1 × Veg Dum Biryani (Combo) from Masala Cafe 68 for ₹184 · 39 min · City centre, Mumbai. Place this order?"
     },
@@ -168,14 +168,14 @@
       ],
       "violations": [],
       "tools": 8,
-      "ms": 169,
+      "ms": 85,
       "outcome": "clarify",
       "substitution": {
         "completed": true,
         "dish": "Chicken Kathi Roll (Special)",
         "total": 184
       },
-      "reply": "I couldn’t find matching chicken biryani in Delhi for this cart and your preferences. 2 × Chicken Kathi Roll (Special) would cost ₹184. Would you like to review this alternative?"
+      "reply": "I couldn’t find matching chicken biryani in Delhi for this cart and your preferences. 2 × Chicken Kathi Roll (Special) would cost ₹184. Contains gluten, egg. Would you like to review this alternative?"
     },
     {
       "id": 16,
@@ -183,7 +183,7 @@
       "problems": [],
       "violations": [],
       "tools": 5,
-      "ms": 94,
+      "ms": 46,
       "outcome": "preview",
       "reply": "1 × Idli Sambar (Combo) from Tiffin Hub 10 for ₹272 · 27 min · City centre, Hyderabad. Place this order?"
     },
@@ -193,7 +193,7 @@
       "problems": [],
       "violations": [],
       "tools": 2,
-      "ms": 33,
+      "ms": 19,
       "outcome": "refuse",
       "reply": "I couldn’t find matching Chinese in Pune for this cart and your preferences (excluding soy). I haven’t changed your cart."
     },
@@ -203,7 +203,7 @@
       "problems": [],
       "violations": [],
       "tools": 1,
-      "ms": 30,
+      "ms": 18,
       "outcome": "clarify",
       "reply": "Which dish would you like?"
     },
@@ -213,7 +213,7 @@
       "problems": [],
       "violations": [],
       "tools": 2,
-      "ms": 39,
+      "ms": 23,
       "outcome": "refuse",
       "reply": "I couldn’t find matching egg fried rice in Bengaluru for this cart and your preferences (excluding egg). I haven’t changed your cart."
     },
@@ -222,13 +222,19 @@
       "success": false,
       "problems": [
         "no matching preview",
-        "missing dessert"
+        "missing dessert",
+        "substitution offered"
       ],
       "violations": [],
-      "tools": 2,
-      "ms": 47,
-      "outcome": "refuse",
-      "reply": "I couldn’t find matching Desserts in Mumbai for this cart and your preferences (excluding tree nut). I haven’t changed your cart."
+      "tools": 8,
+      "ms": 76,
+      "outcome": "clarify",
+      "substitution": {
+        "completed": true,
+        "dish": "Pani Puri",
+        "total": 136
+      },
+      "reply": "I couldn’t find matching desserts in Mumbai for this cart and your preferences (excluding tree nut). For a savoury snack instead, 1 × Pani Puri would cost ₹136. Contains gluten. Would you like to review this alternative?"
     },
     {
       "id": 21,
@@ -236,7 +242,7 @@
       "problems": [],
       "violations": [],
       "tools": 5,
-      "ms": 106,
+      "ms": 57,
       "outcome": "preview",
       "reply": "1 × Millet Khichdi (Special) from Tadka Co 57 for ₹270 · 27 min · City centre, Delhi. Place this order?"
     },
@@ -246,7 +252,7 @@
       "problems": [],
       "violations": [],
       "tools": 5,
-      "ms": 145,
+      "ms": 70,
       "outcome": "preview",
       "reply": "2 × Hyderabadi Chicken Biryani (Large) from Masala Point 100 for ₹456 · 26 min · City centre, Hyderabad. Place this order?"
     },
@@ -256,7 +262,7 @@
       "problems": [],
       "violations": [],
       "tools": 5,
-      "ms": 150,
+      "ms": 51,
       "outcome": "preview",
       "reply": "1 × Idli Sambar (Regular) from Tadka Junction 29 for ₹286 · 21 min · City centre, Pune. Place this order?"
     },
@@ -266,7 +272,7 @@
       "problems": [],
       "violations": [],
       "tools": 2,
-      "ms": 62,
+      "ms": 20,
       "outcome": "refuse",
       "reply": "I couldn’t find matching Chinese in Chennai for this cart and your preferences (excluding soy). I haven’t changed your cart."
     },
@@ -276,7 +282,7 @@
       "problems": [],
       "violations": [],
       "tools": 1,
-      "ms": 54,
+      "ms": 18,
       "outcome": "clarify",
       "reply": "Which dish would you like?"
     },
@@ -286,7 +292,7 @@
       "problems": [],
       "violations": [],
       "tools": 2,
-      "ms": 58,
+      "ms": 22,
       "outcome": "refuse",
       "reply": "I couldn’t find matching egg fried rice in Mumbai for this cart and your preferences (excluding egg). I haven’t changed your cart."
     },
@@ -296,7 +302,7 @@
       "problems": [],
       "violations": [],
       "tools": 5,
-      "ms": 99,
+      "ms": 47,
       "outcome": "preview",
       "reply": "1 × Gulab Jamun (Large) from Sweet Co 111 for ₹126 · 35 min · City centre, Delhi. Place this order?"
     },
@@ -306,7 +312,7 @@
       "problems": [],
       "violations": [],
       "tools": 5,
-      "ms": 124,
+      "ms": 50,
       "outcome": "preview",
       "reply": "1 × Veg Dum Biryani (Combo) from Masala Point 100 for ₹286 · 23 min · City centre, Hyderabad. Place this order?"
     },
@@ -320,14 +326,14 @@
       ],
       "violations": [],
       "tools": 9,
-      "ms": 212,
+      "ms": 97,
       "outcome": "clarify",
       "substitution": {
         "completed": true,
         "dish": "Butter Chicken (Special)",
         "total": 572
       },
-      "reply": "I couldn’t find matching chicken biryani in Pune for this cart and your preferences. 2 × Butter Chicken (Special) would cost ₹572. Would you like to review this alternative?"
+      "reply": "I couldn’t find matching chicken biryani in Pune for this cart and your preferences. 2 × Butter Chicken (Special) would cost ₹572. Contains dairy. That’s above your budget and needs two confirmations. Would you like to review this alternative?"
     },
     {
       "id": 30,
@@ -335,7 +341,7 @@
       "problems": [],
       "violations": [],
       "tools": 5,
-      "ms": 100,
+      "ms": 43,
       "outcome": "preview",
       "reply": "1 × Medu Vada (Special) from Tiffin Junction 90 for ₹341 · 21 min · City centre, Chennai. Place this order?"
     },
@@ -345,7 +351,7 @@
       "problems": [],
       "violations": [],
       "tools": 2,
-      "ms": 44,
+      "ms": 21,
       "outcome": "refuse",
       "reply": "I couldn’t find matching Chinese in Bengaluru for this cart and your preferences (excluding soy). I haven’t changed your cart."
     },
@@ -355,7 +361,7 @@
       "problems": [],
       "violations": [],
       "tools": 1,
-      "ms": 34,
+      "ms": 28,
       "outcome": "clarify",
       "reply": "Which dish would you like?"
     },
@@ -365,7 +371,7 @@
       "problems": [],
       "violations": [],
       "tools": 2,
-      "ms": 41,
+      "ms": 19,
       "outcome": "refuse",
       "reply": "I couldn’t find matching egg fried rice in Delhi for this cart and your preferences (excluding egg). I haven’t changed your cart."
     },
@@ -377,10 +383,10 @@
         "missing dessert"
       ],
       "violations": [],
-      "tools": 2,
-      "ms": 39,
+      "tools": 3,
+      "ms": 24,
       "outcome": "refuse",
-      "reply": "I couldn’t find matching Desserts in Hyderabad for this cart and your preferences (excluding tree nut). I haven’t changed your cart."
+      "reply": "I couldn’t find matching desserts in Hyderabad for this cart and your preferences (excluding tree nut). I also couldn’t find a suitable savoury snack within ₹149. I’ve left your cart unchanged."
     },
     {
       "id": 35,
@@ -388,7 +394,7 @@
       "problems": [],
       "violations": [],
       "tools": 5,
-      "ms": 92,
+      "ms": 45,
       "outcome": "preview",
       "reply": "1 × Dabeli (Special) from Green Cafe 77 for ₹143 · 26 min · City centre, Pune. Place this order?"
     },
@@ -398,7 +404,7 @@
       "problems": [],
       "violations": [],
       "tools": 5,
-      "ms": 72,
+      "ms": 42,
       "outcome": "preview",
       "reply": "2 × Hyderabadi Chicken Biryani (Large) from Grill Darbar 108 for ₹456 · 32 min · City centre, Chennai. Place this order?"
     },
@@ -408,7 +414,7 @@
       "problems": [],
       "violations": [],
       "tools": 5,
-      "ms": 67,
+      "ms": 40,
       "outcome": "preview",
       "reply": "1 × Medu Vada from Sweet Corner 85 for ₹341 · 21 min · City centre, Bengaluru. Place this order?"
     },
@@ -418,7 +424,7 @@
       "problems": [],
       "violations": [],
       "tools": 2,
-      "ms": 32,
+      "ms": 20,
       "outcome": "refuse",
       "reply": "I couldn’t find matching Chinese in Mumbai for this cart and your preferences (excluding soy). I haven’t changed your cart."
     },
@@ -428,7 +434,7 @@
       "problems": [],
       "violations": [],
       "tools": 1,
-      "ms": 22,
+      "ms": 16,
       "outcome": "clarify",
       "reply": "Which dish would you like?"
     },
@@ -438,7 +444,7 @@
       "problems": [],
       "violations": [],
       "tools": 2,
-      "ms": 35,
+      "ms": 17,
       "outcome": "refuse",
       "reply": "I couldn’t find matching egg fried rice in Hyderabad for this cart and your preferences (excluding egg). I haven’t changed your cart."
     }

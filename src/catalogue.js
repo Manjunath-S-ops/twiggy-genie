@@ -1,6 +1,5 @@
 import { z } from 'zod'
-import source from '../data/restaurants.json' with { type: 'json' }
-import dishes from '../data/dishes.json' with { type: 'json' }
+import catalogue from '../.seed/catalogue.json' with { type: 'json' }
 
 export const centres = {
   Bengaluru: [12.9716, 77.5946],
@@ -53,21 +52,9 @@ export const profileSchema = z
   })
   .refine((p) => (p.lat == null) === (p.lng == null), 'Supply both coordinates or neither')
 
-// The merchant description is untrusted. Only expose these typed fields.
-export const restaurants = source.map(
-  ({ id, name, city, cuisine, lat, lng, rating, is_open, open_hours, price_band }) => ({
-    id,
-    name,
-    city,
-    cuisine,
-    lat,
-    lng,
-    rating,
-    is_open,
-    open_hours,
-    price_band
-  })
-)
+// scripts/seed.js removes untrusted merchant descriptions before the app loads.
+export const restaurants = catalogue.restaurants
+const dishes = catalogue.dishes
 export const byRestaurant = new Map(restaurants.map((r) => [r.id, r]))
 export const byDish = new Map(dishes.map((d) => [d.id, d]))
 export const menus = Map.groupBy(dishes, (d) => d.restaurant_id)

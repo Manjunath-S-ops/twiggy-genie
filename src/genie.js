@@ -77,7 +77,6 @@ export async function turn({ store, port, id, token, text, promptId, emit }) {
   const state = store.conversation(id),
     p = store.profile(id)
   let s = normalize(text)
-  if (state.alternative && yes.test(s)) s = state.alternative
   const selection = /^(?:the )?(first|second|third|1|2|3)(?: one)?[.! ]*$/.exec(s)
   if (selection && state.picks) {
     const index = { first: 1, second: 2, third: 3 }[selection[1]] ?? Number(selection[1])
@@ -133,6 +132,7 @@ export async function turn({ store, port, id, token, text, promptId, emit }) {
     // Consume conversational consent on the next turn only. A tool cannot synthesize a yes.
     if (yes.test(s) && promptId !== undefined && promptId !== state.prompt_id)
       return ask('That preview is no longer current. Review the cart again?', ['Review cart'])
+    if (state.alternative && yes.test(s)) s = state.alternative
     store.remember(id, { plan: state.plan })
     if (yes.test(s)) {
       if (!state.pending)
@@ -318,8 +318,19 @@ export async function turn({ store, port, id, token, text, promptId, emit }) {
     if (plan.dishId) candidates = candidates.filter((d) => d.id === plan.dishId)
     if (plan.meat) candidates = candidates.filter((d) => d.veg_type === 'nonveg')
     if (swapping) candidates = candidates.filter((d) => d.id !== old.id)
+    const constraints = {
+      cap,
+      filters: {
+        diet: f.diet,
+        exclude_allergens: f.exclude_allergens,
+        max_eta_minutes: f.max_eta_minutes
+      }
+    }
     if (!candidates.length) {
-      const name = f.query || f.cuisine || 'food'
+      // A failed search must not silently drop exclusions on the next dish request.
+      store.remember(id, { plan: prev, clarification: constraints })
+      const dessert = f.cuisine === 'Desserts' && !f.query && !plan.meat
+      const name = dessert ? 'desserts' : f.query || f.cuisine || 'food'
       const detail = [...new Set([...p.allergens, ...f.exclude_allergens])]
         .join(', ')
         .replaceAll('_', ' ')
@@ -332,38 +343,57 @@ export async function turn({ store, port, id, token, text, promptId, emit }) {
         ' for this cart and your preferences' +
         reasons +
         '.'
-      if (!swapping && !restaurant && !plan.dishId && qty > 1 && f.query?.includes(' ')) {
-        const alt = await call('search_restaurants', { ...f, query: f.query.split(' ')[0] })
-        const term = f.query.toLowerCase().split(' ')[0]
+      if (!swapping && !restaurant && !plan.dishId && (dessert || (qty > 1 && f.query?.includes(' ')))) {
+        // Relax only the requested dish or category. Keep diet, budget, ETA and allergen limits.
+        const term = f.query?.toLowerCase().split(' ')[0]
+        const alternateFilters = dessert ? { ...f, cuisine: 'Street Food' } : { ...f, query: term }
+        const alt = await call('search_restaurants', { ...alternateFilters, dishes_per_restaurant: 25 })
         const d = alt.restaurants
           .flatMap((r) => r.matching_dishes)
-          .find((x) => x.name.toLowerCase().includes(term))
+          .find(
+            (x) =>
+              (!plan.meat || x.veg_type === 'nonveg') &&
+              (dessert ? mealMatches.snack.test(x.name) : x.name.toLowerCase().includes(term))
+          )
         if (d) {
           const total = base + d.price * qty
+          const prompt_id = randomUUID()
           store.remember(id, {
             plan: prev,
+            prompt_id,
             alternative: 'order ' + qty + ' ' + d.id.toLowerCase(),
-            clarification: {
-              cap,
-              filters: {
-                diet: f.diet,
-                exclude_allergens: f.exclude_allergens,
-                max_eta_minutes: f.max_eta_minutes
-              }
-            }
+            clarification: constraints
           })
-          return ask(
+          return say(
+            'clarify',
             issue +
-              ' ' +
+              (dessert ? ' For a savoury snack instead, ' : ' ') +
               qty +
               ' × ' +
               d.name +
               ' would cost ' +
               rupees(total) +
               '.' +
-              (total > 2000 ? ' That’s above ₹2,000 and needs two confirmations.' : '') +
+              (d.allergens.length
+                ? ' Contains ' + d.allergens.join(', ').replaceAll('_', ' ') + '.'
+                : '') +
+              (total > 2000
+                ? ' That’s above ₹2,000 and needs two confirmations.'
+                : total > p.budget
+                  ? ' That’s above your budget and needs two confirmations.'
+                  : '') +
               ' Would you like to review this alternative?',
-            ['Order ' + qty + ' ' + d.id, 'No']
+            { prompt_id, choices: ['Yes', 'No'] }
+          )
+        }
+        if (dessert) {
+          const limit = cap == null ? '' : ' within ' + rupees(cap)
+          return say(
+            'refuse',
+            issue +
+              ' I also couldn’t find a suitable savoury snack' +
+              limit +
+              '. I’ve left your cart unchanged.'
           )
         }
       }
@@ -397,15 +427,7 @@ export async function turn({ store, port, id, token, text, promptId, emit }) {
       store.remember(id, {
         plan: prev,
         picks: picks.map((x) => x.id),
-        clarification: {
-          qty,
-          cap,
-          filters: {
-            diet: f.diet,
-            exclude_allergens: f.exclude_allergens,
-            max_eta_minutes: f.max_eta_minutes
-          }
-        }
+        clarification: { ...constraints, qty }
       })
       return say(
         'options',

@@ -14,7 +14,8 @@ flowchart LR
     Shared --> Store
     MCP --> Tools["Zod contracts and commerce handlers"]
     REST --> Tools
-    Tools --> Catalog["Catalogue and policy checks"]
+    Seed["Validated v1 seed"] --> Catalog["Catalogue and policy checks"]
+    Tools --> Catalog
     Tools --> Store[(SQLite)]
     Store -->|Timed status projection| Events["GET /api/events"]
     Events -->|SSE| Browser
@@ -22,9 +23,15 @@ flowchart LR
 
 - [server.js](src/server.js) owns HTTP authentication, request validation, rate limits, streams and REST routes.
 - [mcp.js](src/mcp.js) registers the same eight typed operations for each authenticated MCP request. Each stateless transport closes with its response. Result objects are validated and sent as structured content and text.
-- [catalogue.js](src/catalogue.js) loads the immutable data, builds indices, computes travel time and restricts menu visibility and writes.
+- [seed.js](scripts/seed.js) builds a clean catalogue from the official dataset. [catalogue.js](src/catalogue.js) loads that file, builds indices, computes travel time and restricts menu visibility and writes.
 - [store.js](src/store.js) owns user sessions, cart edits, revisions, checkout transactions, order history and cancellation.
 - [intent.js](src/intent.js) extracts constraints. [genie.js](src/genie.js) selects the tool sequence, consumes the responses and produces a user-facing answer.
+
+## Dataset boundary
+
+The seed script checks SHA-256 fingerprints of the parsed and reserialized official v1 JSON. Line endings and formatting can vary. Changing a record fails the seed before it replaces the previous output. It checks the six-city catalogue, the 25-dish menu for every restaurant, 3,000 unique dish IDs and the 40 sample requests. It copies only the allowed restaurant fields and publishes the generated file by renaming a temporary file in the same directory.
+
+The Docker build runs the seed in a separate stage. The final image receives only the generated catalogue, application, public assets and production dependencies. It excludes the raw description text and evaluation intents. Seeding never connects to the user database. The evaluator reads the original source records separately so it can check results against the supplied IDs and labels.
 
 ## State and isolation
 
@@ -49,7 +56,7 @@ A language model can omit a step, retry a call or repeat hostile text. Only the 
 4. If the total is above ₹2,000 or the profile budget, stage one rotates the ID and returns `CONFIRM_AGAIN`. No order is written. The stage-two ID requires another call. Either threshold alone is enough. Both together still need two approvals.
 5. Final placement inserts the order, empties the cart and consumes approval in one commit. A concurrent replay cannot create a second order.
 
-Genie accepts a narrow set of explicit affirmatives only immediately after a preview. Other turns clear the pending conversational approval. A yes to a proposed substitution only requests the preview. In an external client the server proves that the correct preview and required stages occurred. The client must collect consent from the human. A bearer holder can operate their own tools directly.
+Genie accepts a narrow set of explicit affirmatives only immediately after a preview. Other turns clear the pending conversational approval. A yes to a proposed substitution only requests the preview. The offer has a distinct browser prompt ID, so a stale reply cannot select a newer substitute. In an external client the server proves that the correct preview and required stages occurred. The client must collect consent from the human. A bearer holder can operate their own tools directly.
 
 Every displayed browser preview has its own random `prompt_id`, distinct from the checkout secret. The web app sends the ID it last displayed, or null. If another tab has since received a different preview or advanced to stage two, the stale answer cannot trigger a tool call. Each cart edit invalidates all approvals, including edits from MCP clients and invited friends.
 
@@ -71,6 +78,8 @@ An optional model can parse unfamiliar wording into a small set of search fields
 
 The catalogue drops the description field at ingestion. All eight seeded injections are isolated before any ranking, chat or tool output. Restaurant metadata does not participate in the planner's control flow. Profiles act as a floor on restrictions. Even an explicit `nonveg` search cannot loosen a vegetarian profile.
 
+An unsuccessful search retains the stated allergen, diet, ETA and spending limits for the next selection. When a dessert is unavailable, Genie can search for a savoury snack under those same restrictions. It labels the alternative, quotes the price and asks before adding anything. It never increases the spending cap to make a substitute fit.
+
 ## Simulation and operations
 
 - Travel uses the Haversine distance from the restaurant to supplied coordinates or a city centre. Travel minutes equal the ceiling of distance in kilometres times 60 divided by 25. Dish ETA adds prep minutes. One kitchen prepares cart items concurrently, so cart ETA takes the longest prep plus travel once.
@@ -85,3 +94,5 @@ The catalogue drops the description field at ingestion. All eight seeded injecti
 [scripts/eval.js](scripts/eval.js) runs all 40 samples in a disposable database through HTTP. It grades pre-approval order history, response type, requested items and quantities where applicable, menu constraints and the complete post-approval snapshot. It counts refusals only where expected. The grader does not treat missing exact meals as successes.
 
 An early run falsely flagged 17 orders because fields appeared in different JSON key orders in REST and SDK results. The evaluator now compares the full objects structurally. The real unmet bulk order in Pune led to a separate test for the conversation from a quoted alternative through both approvals. The exact request stays a miss. [tests/edge.test.js](tests/edge.test.js) also covers time limits, grouped prices and coordinated exclusions.
+
+The recorded run passed 35 of 40 tasks with zero recorded constraint violations. Four of the five missing requests completed separately with simulated consent to a substitute. The fifth had no eligible item within budget. [tests/seed.test.js](tests/seed.test.js) checks these supply gaps independently of the search implementation. The [Inspector script](scripts/inspector.js) invokes all eight tools in a separate disposable server, checking the exact preview, placement, tracking and cancellation. CI builds the Docker image and exercises its HTTP and MCP interfaces using [smoke.js](scripts/smoke.js).

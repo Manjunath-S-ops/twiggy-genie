@@ -7,3 +7,6 @@
 !data/
 !data/restaurants.json
 !data/dishes.json
+!data/intents.json
+!scripts/
+!scripts/seed.js

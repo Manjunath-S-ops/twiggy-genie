@@ -1,8 +1,15 @@
+FROM node:24-bookworm-slim AS seed
+WORKDIR /app
+COPY package.json ./
+COPY scripts/seed.js ./scripts/
+COPY data/ ./data/
+RUN node scripts/seed.js
+
 FROM node:24-bookworm-slim
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund && mkdir /app/.runtime && chown node:node /app/.runtime
-COPY data/ ./data/
+COPY --from=seed /app/.seed/catalogue.json ./.seed/
 COPY src/ ./src/
 COPY public/ ./public/
 ENV NODE_ENV=production PORT=3000 HOST=0.0.0.0 DB_PATH=/app/.runtime/twiggy.sqlite

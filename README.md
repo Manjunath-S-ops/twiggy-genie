@@ -8,7 +8,7 @@ An ordering assistant for Bengaluru, Mumbai, Delhi, Hyderabad, Chennai and Pune.
 
 ## Run locally
 
-Use Node.js 22.19+ or 24 and npm. The app loads the supplied 120 restaurants and 3,000 dishes from JSON at startup. The original IDs are preserved. No API key or separate database service is required.
+Use Node.js 22.19+ or 24 and npm. The app uses the official Twiggy Genie v1 dataset and preserves the original restaurant and dish IDs. No API key or separate database service is required.
 
 ```sh
 npm ci
@@ -16,6 +16,19 @@ npm start
 ```
 
 Open [Genie](http://127.0.0.1:3000). In Windows PowerShell use `npm.cmd` if local execution policy blocks `npm.ps1`. Node 22 may print an experimental SQLite warning.
+
+### Seed the official dataset
+
+The [seed script](scripts/seed.js) runs automatically during `npm ci`, before start, tests and evaluation, and during the Docker build. Run it manually with either of these commands. The second accepts the directory containing the three JSON files from the [official ZIP](https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797832421911-twiggy_genie_v1.zip).
+
+```sh
+npm run seed
+npm run seed -- ./twiggy_genie_v1
+```
+
+The default source is the unmodified v1 JSON in `data/`. The script verifies the three files against the official records, checks 120 restaurants across six cities, 25 dishes per restaurant and 40 intents, then writes `.seed/catalogue.json`. Merchant descriptions, including injected instructions, are removed. Repeating the seed preserves user accounts, carts and orders. No download or credential is needed on startup.
+
+### Try Genie
 
 You start in a fresh guest profile with a vegetarian diet, Bengaluru delivery, no declared allergens and a ₹500 budget. Select the location or **Edit** to change preferences. **Sign in → Create an account** copies preferences to a new account with an empty cart. The address is a label. Supply coordinates to change the ETA from the city-centre estimate.
 
@@ -42,7 +55,7 @@ Anyone with a valid link and a guest or signed-in session can add eligible items
 
 ## Get a bearer token
 
-`POST /api/eval/token` creates a **fresh isolated user on every call**. Keep the same token throughout a scenario. Sessions last seven days unless revoked.
+`POST /api/eval/token` creates a **fresh isolated user on every call**. Keep the same token throughout a scenario and out of logs, screenshots and commits. Sessions last up to seven days. After a Render Free restart, request a fresh token.
 
 ```sh
 curl -sS http://127.0.0.1:3000/api/eval/token \
@@ -84,7 +97,7 @@ npm install --prefix .tools/inspector --ignore-scripts @modelcontextprotocol/ins
 npm run test:inspector
 ```
 
-Inspector discovered all eight tools and completed a test checkout. Each tool advertises JSON input and output schemas and returns structured content plus text. Tool errors carry `isError`.
+Inspector discovered and called all eight tools in order, then checked the cancelled status and empty cart. The script uses an isolated test token, a disposable database and a fixed simulator clock so the test stays within the cancellation window. Each tool advertises JSON input and output schemas and returns structured content plus text. Tool errors carry `isError`.
 
 | Tool | Example arguments and behavior |
 | --- | --- |
@@ -131,15 +144,21 @@ The browser test uses installed Chrome through Playwright Core. Set `BROWSER_CHA
 
 | Sample intents | Task success | Constraint violations | Mean MCP calls per task | Mean task latency | Model cost |
 | --- | --- | --- | --- | --- | --- |
-| 40 | 35/40 (87.5%) | 0 | 3.60 | 110.72 ms | US$0 |
+| 40 | 35/40 (87.5%) | 0 | 3.775 | 44.225 ms | US$0 |
 
 [Per-intent outcomes](eval-results.json) include responses, failure reasons, tool counts and elapsed time. Recorded on Windows with Node 22.19. The harness creates fresh users, sends the sample text through the chat HTTP endpoint, traverses real loopback MCP calls and answers yes to valid previews. It inspects the original dish records, cart and order history independently. Timing includes chat, automatic follow-ups and verification reads after user creation. The artificial word delay, optional remote model, browser rendering, human response time and hosting cost are excluded. The score is for this finite suite, which repeats some templates across cities.
 
 **Five unfulfilled requests** remain counted as failures. Pune has no paneer biryani for intent 5. Delhi and Pune lack chicken biryani for 15 and 29. Mumbai and Hyderabad have no dessert restaurants for 20 and 34. Genie offers an alternative where available or declines. Intent 6 names an absent merchant, so the grader requires an explanation and no addition. A separate integration test checks every seeded restaurant for injection leakage.
 
-**Three substitutions completed separately.** The harness accepts the quoted alternatives for intents 5, 15 and 29. It checks the item, quantity and price against the offer and verifies that accepting the suggestion only creates a preview. Follow-up calls and timing are included in the averages. All three remain exact-request failures.
+**Four substitutions completed separately.** The harness checks the item, quantity and price against each offer and verifies that accepting the suggestion only creates a preview. Follow-up calls and timing are included in the averages. The [catalogue tests](tests/seed.test.js) check the gaps directly against the supplied menus.
 
-For intent 5, the agent now quotes ten servings of Kadai Paneer for ₹2,280 and asks before substituting. Two further approvals are required for this cart. The regression test verifies that the first checkout approval creates no order. The two dessert requests leave the cart unchanged.
+| Intent | Unavailable request | Verified follow-up |
+| --- | --- | --- |
+| 5 | Ten paneer biryanis in Pune | Kadai Paneer for ₹2,280. After accepting the substitute, two further confirmations were required. |
+| 15 | Chicken biryani for two in Delhi | Two Chicken Kathi Rolls for ₹184 after consent. |
+| 20 | Dessert under ₹150 in Mumbai | Genie explicitly offered a savoury snack. Pani Puri for ₹136 was previewed after consent. |
+| 29 | Chicken biryani for two in Pune | Butter Chicken for ₹572 with two checkout confirmations because the profile budget was ₹500. |
+| 34 | Dessert under ₹150 in Hyderabad | No open restaurant had an eligible vegetarian dish under the cap. Genie left the cart empty. |
 
 ## Deployment
 

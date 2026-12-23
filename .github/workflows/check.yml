@@ -14,7 +14,9 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run eval
-      - run: node -e "if (require('./eval-results.json').summary.passed < 35) process.exit(1)"
+      - name: Check all official cases and consent for substitutions
+        run: |
+          node -e "const s = require('./eval-results.json').summary; if (s.tasks !== 40 || s.passed < 35 || s.passed + s.substitutionsCompleted < 39 || s.constraintViolations) process.exit(1)"
       - name: Build and start the production image
         run: docker compose up --build --wait --wait-timeout 120
       - name: Check the container through HTTP and MCP

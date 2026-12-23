@@ -1,6 +1,7 @@
 node_modules/
 .tools/
 .runtime/
+.seed/
 *.sqlite*
 .env*
 !.env.example

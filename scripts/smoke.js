@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 
@@ -7,9 +8,17 @@ const base = new URL(process.argv[2] ?? 'http://127.0.0.1:3000')
 assert(base.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(base.hostname))
 const request = (path, options = {}) =>
   fetch(new URL(path, base), { redirect: 'error', signal: AbortSignal.timeout(60000), ...options })
-const health = await request('/health')
-assert.equal(health.status, 200)
-assert.equal((await health.json()).ok, true)
+// Free hosts can show a loading page on wake. Only retry the read-only probe.
+const deadline = Date.now() + 120000
+for (;;) {
+  const health = await request('/health', {
+    signal: AbortSignal.timeout(Math.max(1, deadline - Date.now()))
+  })
+  if (health.ok && (await health.json().catch(() => null))?.ok) break
+  if (![200, 502, 503, 504].includes(health.status) || Date.now() + 5000 >= deadline)
+    throw Error('Health check did not become ready. HTTP ' + health.status)
+  await sleep(5000)
+}
 assert.equal((await request('/mcp', { method: 'POST' })).status, 401)
 const session = await request('/api/eval/token', {
   method: 'POST',

@@ -7,6 +7,11 @@
     "node": ">=22.16"
   },
   "scripts": {
+    "seed": "node scripts/seed.js",
+    "prepare": "node scripts/seed.js",
+    "prestart": "node scripts/seed.js",
+    "pretest": "node scripts/seed.js",
+    "preeval": "node scripts/seed.js",
     "start": "node src/main.js",
     "dev": "node --watch src/main.js",
     "test": "node --test tests/*.test.js",
