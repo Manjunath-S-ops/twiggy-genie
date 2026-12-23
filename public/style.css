@@ -267,6 +267,14 @@ h1 span {
   gap: 16px;
   margin-top: clamp(24px, 4.5vh, 48px);
 }
+.meal-pick {
+  color: var(--deep);
+  font-size: 14px;
+  margin-top: 18px;
+}
+.meal-pick svg {
+  width: 16px;
+}
 .cards button {
   border-radius: 18px;
   display: block;
@@ -432,6 +440,27 @@ h2 {
   display: flex;
   flex-direction: column;
   min-height: 0;
+}
+.share-cart {
+  color: var(--deep);
+  margin-top: 10px;
+  align-self: start;
+  font-size: 14px;
+}
+.share-cart svg {
+  width: 16px;
+}
+.group {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+}
+.group-menu {
+  overflow-y: auto;
+  max-height: 45dvh;
+}
+.group .added {
+  color: var(--green);
 }
 #cart {
   display: flex;

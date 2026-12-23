@@ -40,6 +40,7 @@ const parseQuery = (q) =>
 export function createApp({ file = ':memory:', fast = false, ...settings } = {}) {
   const store = openStore(file, settings)
   const app = express()
+  if (process.env.RENDER === 'true') app.set('trust proxy', 1)
   const active = new Set()
   app.disable('x-powered-by')
   app.use(helmet({ contentSecurityPolicy: { directives: { 'upgrade-insecure-requests': null } } }))
@@ -83,7 +84,8 @@ export function createApp({ file = ':memory:', fast = false, ...settings } = {})
   function authenticate(req, res, next) {
     const bearer = /^Bearer\s+(\S+)$/i.exec(req.get('authorization'))?.[1]
     const token =
-      bearer ?? (req.route?.path === '/mcp' || req.get('authorization') ? undefined : browserSession(req))
+      bearer ??
+      (req.route?.path === '/mcp' || req.get('authorization') ? undefined : browserSession(req))
     const id = store.identify(token)
     if (!id)
       return res
@@ -127,6 +129,28 @@ export function createApp({ file = ':memory:', fast = false, ...settings } = {})
     res.json(store.saveProfile(req.user, profileSchema.parse(req.body)))
   )
   app.get('/api/orders', (req, res) => res.json({ orders: store.history(req.user) }))
+  const inviteCode = z.string().regex(/^[\w-]{43}$/)
+  const groupLimit = rateLimit({ windowMs: 60000, limit: 60, keyGenerator: (req) => req.user })
+  app.get('/api/group', (req, res) => res.json(store.group(req.user)))
+  app.post('/api/group', groupLimit, (req, res) => res.json(store.invite(req.user)))
+  app.delete('/api/group', (req, res) => {
+    store.endGroup(req.user)
+    res.json({ ok: true })
+  })
+  app.post('/api/group/menu', groupLimit, (req, res) => {
+    const input = z.strictObject({ code: inviteCode }).parse(req.body)
+    res.json(store.participate(req.user, input))
+  })
+  app.post('/api/group/add', groupLimit, (req, res) => {
+    const input = z
+      .strictObject({
+        code: inviteCode,
+        dish_id: z.string().regex(/^D\d{4}$/),
+        revision: z.number().int().nonnegative()
+      })
+      .parse(req.body)
+    res.json(store.participate(req.user, input))
+  })
   const route =
     (name, params = (req) => req.body ?? {}) =>
     (req, res) =>
@@ -181,6 +205,7 @@ export function createApp({ file = ':memory:', fast = false, ...settings } = {})
   })
   app.post('/api/chat', rateLimit({ windowMs: 60000, limit: 120 }), async (req, res) => {
     const text = z.string().trim().min(1).max(800).parse(req.body?.text)
+    const promptId = z.uuid().nullish().parse(req.body?.prompt_id)
     const id = req.user
     check(!active.has(id), 'BUSY', 'Wait for the current reply.', 409)
     active.add(id)
@@ -188,7 +213,15 @@ export function createApp({ file = ':memory:', fast = false, ...settings } = {})
     res.flushHeaders()
     const emit = (value) => res.write(JSON.stringify(value) + '\n')
     try {
-      const result = await turn({ store, id, token: req.token, port: req.socket.localPort, text, emit })
+      const result = await turn({
+        store,
+        id,
+        token: req.token,
+        port: req.socket.localPort,
+        text,
+        promptId,
+        emit
+      })
       for (const chunk of result.message.match(/\S+\s*/g) ?? []) {
         emit({ event: 'delta', text: chunk })
         if (!fast) await sleep(20)
@@ -211,12 +244,10 @@ export function createApp({ file = ':memory:', fast = false, ...settings } = {})
     if (error instanceof Problem)
       return res.status(error.status).json({ code: error.code, error: error.message })
     if (error instanceof z.ZodError)
-      return res
-        .status(400)
-        .json({
-          code: 'INVALID_INPUT',
-          error: error.issues.map((i) => i.path.join('.') + ' ' + i.message).join(', ')
-        })
+      return res.status(400).json({
+        code: 'INVALID_INPUT',
+        error: error.issues.map((i) => i.path.join('.') + ' ' + i.message).join(', ')
+      })
     if (error.type === 'entity.parse.failed' || error.status === 413)
       return res.status(error.status).json({ error: 'Invalid request body.' })
     console.error(error.message)

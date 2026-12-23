@@ -15,3 +15,13 @@ jobs:
       - run: npm test
       - run: npm run eval
       - run: node -e "if (require('./eval-results.json').summary.passed < 35) process.exit(1)"
+      - name: Build and start the production image
+        run: docker compose up --build --wait --wait-timeout 120
+      - name: Check the container through HTTP and MCP
+        run: npm run smoke
+      - name: Show container diagnostics on failure
+        if: failure()
+        run: docker compose logs
+      - name: Stop the test container
+        if: always()
+        run: docker compose down

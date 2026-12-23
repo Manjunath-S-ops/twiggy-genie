@@ -1,7 +1,16 @@
 import { DatabaseSync } from 'node:sqlite'
 import { randomBytes, randomUUID, createHash, scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
-import { check, byDish, byRestaurant, guard, travel, menuFor, search } from './catalogue.js'
+import {
+  check,
+  byDish,
+  byRestaurant,
+  guard,
+  travel,
+  menuFor,
+  search,
+  matchesRestrictions
+} from './catalogue.js'
 
 const derive = promisify(scrypt)
 const secret = () => randomBytes(32).toString('base64url')
@@ -18,6 +27,7 @@ export function openStore(file, { now = Date.now, step = 30000, ttl = 300000 } =
       'CREATE TABLE IF NOT EXISTS sessions (digest TEXT PRIMARY KEY, owner TEXT REFERENCES users(id) ON DELETE CASCADE, expires INTEGER NOT NULL)',
       'CREATE TABLE IF NOT EXISTS lines (owner TEXT REFERENCES users(id) ON DELETE CASCADE, dish TEXT, qty INTEGER CHECK(qty BETWEEN 1 AND 99), PRIMARY KEY(owner,dish))',
       'CREATE TABLE IF NOT EXISTS approvals (owner TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, digest TEXT NOT NULL, revision INTEGER NOT NULL, expires INTEGER NOT NULL, stage INTEGER NOT NULL, snapshot TEXT NOT NULL)',
+      'CREATE TABLE IF NOT EXISTS invites (owner TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, digest TEXT UNIQUE NOT NULL, restaurant TEXT NOT NULL, expires INTEGER NOT NULL, restrictions TEXT NOT NULL)',
       'CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, owner TEXT REFERENCES users(id), snapshot TEXT NOT NULL, placed INTEGER NOT NULL, cancelled INTEGER)',
       'CREATE INDEX IF NOT EXISTS order_history ON orders(owner,placed DESC)'
     ].join(';')
@@ -37,6 +47,11 @@ export function openStore(file, { now = Date.now, step = 30000, ttl = 300000 } =
     }
   }
   const profile = (id) => JSON.parse(get('SELECT profile FROM users WHERE id=?', id).profile)
+  const conversation = (id) =>
+    JSON.parse(get('SELECT conversation FROM users WHERE id=?', id).conversation) ?? {}
+  const remember = (id, state) =>
+    run('UPDATE users SET conversation=? WHERE id=?', JSON.stringify(state), id)
+  const endGroup = (id) => run('DELETE FROM invites WHERE owner=?', id)
   const identify = (token) =>
     token && get('SELECT owner FROM sessions WHERE digest=? AND expires>?', hash(token), now())?.owner
   function session(id) {
@@ -84,6 +99,7 @@ export function openStore(file, { now = Date.now, step = 30000, ttl = 300000 } =
         (k) => JSON.stringify(old[k]) !== JSON.stringify(p[k])
       )
       if (changed) run('DELETE FROM lines WHERE owner=?', id)
+      endGroup(id)
       invalidate(id)
       run('UPDATE users SET profile=? WHERE id=?', JSON.stringify(p), id)
       return { profile: p, cart: cart(id) }
@@ -161,7 +177,9 @@ export function openStore(file, { now = Date.now, step = 30000, ttl = 300000 } =
       run('INSERT OR REPLACE INTO lines VALUES(?,?,?)', id, d.id, qty)
     }
     invalidate(id)
-    return cart(id)
+    const next = cart(id)
+    if (current.restaurant_id !== next.restaurant_id) endGroup(id)
+    return next
   }
   function validateCart(id) {
     const c = cart(id),
@@ -169,6 +187,70 @@ export function openStore(file, { now = Date.now, step = 30000, ttl = 300000 } =
     check(c.items.length, 'EMPTY_CART', 'Your cart is empty.')
     for (const d of c.items) guard(d, p)
     return c
+  }
+  function invite(id) {
+    return atomic(() => {
+      const c = validateCart(id)
+      const code = secret(),
+        expires = now() + 30 * 60000
+      const { cap, filters } = conversation(id).plan ?? {}
+      run(
+        'INSERT OR REPLACE INTO invites VALUES(?,?,?,?,?)',
+        id,
+        hash(code),
+        c.restaurant_id,
+        expires,
+        JSON.stringify({ cap, filters })
+      )
+      return { code, expires }
+    })
+  }
+  // An invitation allows additions only. Never return the host's cart, address or approval.
+  function participate(guest, { code, dish_id, revision }) {
+    return atomic(() => {
+      const link = get('SELECT * FROM invites WHERE digest=? AND expires>?', hash(code), now())
+      check(link, 'INVITE_EXPIRED', 'This group link has expired or been closed.', 410)
+      const id = link.owner
+      check(id !== guest, 'OWN_INVITE', 'Share this link with a friend to let them add food.')
+      const c = validateCart(id)
+      const member = profile(guest)
+      const { restaurant, dishes } = menuFor(byRestaurant.get(link.restaurant), profile(id), {
+        diet: member.diet,
+        exclude_allergens: member.allergens
+      })
+      const { plan } = conversation(id)
+      const limits = [JSON.parse(link.restrictions), plan].filter(Boolean)
+      const available = dishes.filter(
+        (dish) =>
+          limits.every(
+            (limit) =>
+              matchesRestrictions(dish, limit.filters) && c.total + dish.price <= (limit.cap ?? Infinity)
+          ) && !c.items.some((line) => line.id === dish.id && line.quantity >= 99)
+      )
+      if (!dish_id) {
+        return {
+          restaurant: restaurant.name,
+          revision: c.revision,
+          dishes: available.map(({ id, name, price, veg_type, allergens, spice_level }) => ({
+            id,
+            name,
+            price,
+            veg_type,
+            allergens,
+            spice_level
+          }))
+        }
+      }
+      check(
+        available.some((d) => d.id === dish_id),
+        'UNAVAILABLE',
+        'That dish is unavailable for this group.',
+        409
+      )
+      edit(id, { dish_id, restaurant_id: link.restaurant, expected_revision: revision })
+      remember(id, { plan })
+      return { added: dish_id }
+    })
   }
   function issue(id, c, stage) {
     const confirmation_id = secret(),
@@ -214,6 +296,7 @@ export function openStore(file, { now = Date.now, step = 30000, ttl = 300000 } =
     const oid = randomUUID()
     run('INSERT INTO orders VALUES(?,?,?,?,NULL)', oid, id, row.snapshot, now())
     run('DELETE FROM lines WHERE owner=?', id)
+    endGroup(id)
     invalidate(id)
     return order(id, oid)
   }
@@ -281,10 +364,12 @@ export function openStore(file, { now = Date.now, step = 30000, ttl = 300000 } =
       all('SELECT * FROM orders WHERE owner=? ORDER BY placed DESC,rowid DESC LIMIT 30', id).map(
         project
       ),
-    conversation: (id) =>
-      JSON.parse(get('SELECT conversation FROM users WHERE id=?', id).conversation) ?? {},
-    remember: (id, state) =>
-      run('UPDATE users SET conversation=? WHERE id=?', JSON.stringify(state), id),
+    conversation,
+    remember,
+    invite,
+    participate,
+    endGroup,
+    group: (id) => get('SELECT expires FROM invites WHERE owner=? AND expires>?', id, now()) ?? null,
     reset: (id) => atomic(() => invalidate(id)),
     close: () => db.close()
   }

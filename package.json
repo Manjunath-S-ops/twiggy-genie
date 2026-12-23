@@ -13,6 +13,7 @@
     "eval": "node scripts/eval.js",
     "test:browser": "node scripts/browser.js",
     "test:inspector": "node scripts/inspector.js",
+    "smoke": "node scripts/smoke.js",
     "format": "prettier --write src scripts tests public/*.js public/*.html public/*.css"
   },
   "dependencies": {

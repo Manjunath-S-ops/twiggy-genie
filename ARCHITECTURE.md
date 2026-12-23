@@ -10,6 +10,8 @@ flowchart LR
     Planner -->|SDK client over loopback| MCP["POST /mcp"]
     External["External MCP client"] -->|Bearer| MCP
     Browser -->|Profile, cart, history| REST["Commerce REST API"]
+    Guest["Invited friend"] -->|Session + invite code| Shared["Filtered menu and append-only access"]
+    Shared --> Store
     MCP --> Tools["Zod contracts and commerce handlers"]
     REST --> Tools
     Tools --> Catalog["Catalogue and policy checks"]
@@ -32,6 +34,7 @@ flowchart LR
 | sessions | SHA-256 digest of an opaque random bearer, owner reference and expiry |
 | lines | One row per owner and dish with a positive bounded quantity |
 | approvals | One outstanding approval per owner with ID digest, cart revision, exact snapshot, expiry and stage |
+| invites | One link per host with a unique secret digest, restaurant, expiration and the request restrictions at creation |
 | orders | UUID, owner, immutable cart and delivery snapshot, placement and optional cancellation timestamps |
 
 Authentication selects the owner before tool execution. No tool accepts an owner ID. Order reads and cancellations include the owner in the SQL predicate. Guest and evaluation users cannot log in by email. The evaluation path creates new accounts even when two profiles are identical. Data and the active Genie conversation persist across restarts. A pending Genie conversation includes the current approval secret, so the database volume needs the same access protections as an application secret.
@@ -48,11 +51,21 @@ A language model can omit a step, retry a call or repeat hostile text. Only the 
 
 Genie accepts a narrow set of explicit affirmatives only immediately after a preview. Other turns clear the pending conversational approval. A yes to a proposed substitution only requests the preview. In an external client the server proves that the correct preview and required stages occurred. The client must collect consent from the human. A bearer holder can operate their own tools directly.
 
+Every displayed browser preview has its own random `prompt_id`, distinct from the checkout secret. The web app sends the ID it last displayed, or null. If another tab has since received a different preview or advanced to stage two, the stale answer cannot trigger a tool call. Each cart edit invalidates all approvals, including edits from MCP clients and invited friends.
+
+## How a group order stays with one owner
+
+The host creates a 30-minute invitation for a cart with a selected restaurant. The link carries a random 256-bit code in its URL fragment. The guest page removes the fragment and sends the code in an authenticated POST body. SQLite stores only the digest. An invite grants access to the filtered menu and one operation that adds a single portion. Each friend still uses their own session. The host's session, full cart, address, order history and budget are never returned to the guest.
+
+The server checks the link, restaurant, host profile, guest diet and allergens, request restrictions and remaining explicit spending allowance in one transaction. A guest addition requires the revision shown when the guest opened the menu. The same edit function used by MCP updates the host’s cart and invalidates pending approval. SSE refreshes the host’s panel. Closing or replacing the link, changing restaurant, emptying the cart, saving a profile or completing checkout ends access. A friend can select dishes that fit both profiles. Guests should check their own selections because a group can contain other dishes.
+
 ## When Genie asks and when it acts
 
 The local planner extracts cuisine, dish, merchant, quantity, exclusions, spice bounds, rating, price and ETA. It keeps relevant restrictions across follow-ups. Explicit spending limits use the remaining cart allowance divided by requested servings. “Under” is strict. “Within” is inclusive.
 
 A vague request or missing edit target leads to a single question. Explicit preferences lead to filtered search or menu retrieval. Ranking combines dish and restaurant ratings, delivery time, price, light-meal preferences and a penalty for exceeding the default budget. Browse requests return choices. A concrete ordering request can modify the cart and create a preview. Substitution requires separate consent if the requested dish is unavailable. The agent can still misunderstand unfamiliar phrases, multiple simultaneous edits or unsupported ingredients.
+
+“What’s good right now?” uses the Asia/Kolkata clock to rank breakfast dishes from 05:00, lunch from 11:00, dinner from 18:00 to 23:00 and snacks at other hours. Ranking happens after filtering. Genie stores up to three dish IDs in order so a reply such as “the second one” selects the displayed option. It checks the dish again before adding it. Repeat orders use today’s menu, current profile, new exclusions, ETA and spending cap.
 
 An optional model can parse unfamiliar wording into a small set of search fields. It never picks a tool or authorizes checkout. In the default path no text leaves the service. Genie calls the listener on a fixed loopback address with the current session credential. A per-user lock serializes simultaneous chat turns. Tool summaries sent to the browser omit credentials and confirmation IDs.
 

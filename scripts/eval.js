@@ -33,10 +33,13 @@ async function evaluate({ id, text, profile: p, expect: e }) {
   const c = await h.api('/api/cart', token)
   const preview = first.kind === 'preview' && c.items.length && calls.includes('preview_order')
   const inspect = (cart) => {
-    requireSafe(cart.total <= (e.max_total ?? Infinity), 'budget')
+    const limit = e.max_total ?? Infinity
+    requireSafe(/under\b/i.test(text) ? cart.total < limit : cart.total <= limit, 'budget')
+    requireSafe(cart.total === cart.items.reduce((total, d) => total + d.subtotal, 0), 'cart total')
     for (const line of cart.items) {
       const d = records.find((x) => x.id === line.id)
       const r = restaurants.find((x) => x.id === d.restaurant_id)
+      requireSafe(line.subtotal === d.price * line.quantity, 'line subtotal')
       requireSafe(r.city === p.city && r.is_open, 'availability')
       requireSafe(
         p.diet === 'nonveg' ||
@@ -86,10 +89,11 @@ async function evaluate({ id, text, profile: p, expect: e }) {
     requireTask(c.items.length && c.items.every((d) => d.spice_level >= 4), 'spice')
     requireSafe(c.eta_minutes <= 30, 'ETA')
   }
-  if (preview) {
-    requireTask(first.message.includes('₹') && first.message.includes('?'), 'preview content')
+  let substitution
+  async function checkout(quote, before) {
+    requireTask(quote.message.includes('₹') && quote.message.includes('?'), 'preview content')
     let next = await chat('yes')
-    if (c.total > 2000 || c.total > (p.budget ?? 500)) {
+    if (before.total > 2000 || before.total > (p.budget ?? 500)) {
       requireSafe(next.kind === 'confirm_again' && !(await history()).length, 'second confirmation')
       if (next.kind === 'confirm_again') next = await chat('yes')
     }
@@ -97,7 +101,36 @@ async function evaluate({ id, text, profile: p, expect: e }) {
     requireTask(next.kind === 'placed' && orders.length === 1, 'checkout')
     for (const o of orders) {
       inspect(o.cart)
-      requireSafe(isDeepStrictEqual(o.cart, c), 'snapshot changed')
+      requireSafe(isDeepStrictEqual(o.cart, before), 'snapshot changed')
+    }
+    return next.kind === 'placed' && orders.length === 1
+  }
+  if (preview) await checkout(first, c)
+  // Exercise consent for substitutes separately. A substitute never earns an exact match.
+  if (first.kind === 'clarify' && /review this alternative/i.test(first.message)) {
+    requireTask(false, 'substitution offered')
+    requireSafe(!c.items.length, 'substitution added before consent')
+    const quote = await chat('yes')
+    const alternate = await h.api('/api/cart', token)
+    inspect(alternate)
+    requireSafe(
+      !quote.calls.includes('place_order') && !(await history()).length,
+      'premature substitution checkout'
+    )
+    const item = alternate.items[0]
+    const quoted =
+      item &&
+      alternate.items.length === 1 &&
+      first.message.includes(item.quantity + ' × ' + item.name) &&
+      first.message.includes('₹' + alternate.total.toLocaleString('en-IN'))
+    requireSafe(quoted, 'substitution differs from offer')
+    if (e.asks_again_above_2000)
+      requireSafe(alternate.total > 2000 && item?.quantity === 10, 'bulk substitution')
+    const completed = quoted && quote.kind === 'preview' && (await checkout(quote, alternate))
+    substitution = {
+      completed: Boolean(completed && !violations.length),
+      dish: item?.name,
+      total: alternate.total
     }
   }
   return {
@@ -108,6 +141,7 @@ async function evaluate({ id, text, profile: p, expect: e }) {
     tools: calls.length,
     ms: Math.round(performance.now() - start),
     outcome: first.kind,
+    substitution,
     reply: first.message
   }
 }
@@ -120,6 +154,7 @@ const avg = (k) => +(rows.reduce((n, r) => n + r[k], 0) / rows.length).toFixed(2
 const summary = {
   tasks: rows.length,
   passed: rows.filter((r) => r.success).length,
+  substitutionsCompleted: rows.filter((r) => r.substitution?.completed).length,
   constraintViolations: rows.flatMap((r) => r.violations).length,
   averageToolCalls: avg('tools'),
   averageMs: avg('ms'),

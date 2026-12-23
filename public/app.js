@@ -19,10 +19,13 @@ const dialog = $('dialog'),
 let profile,
   email,
   cart,
+  invitation,
+  joining,
   orders = [],
   stream,
   spoken = false,
   busy = false,
+  promptId = null,
   timer,
   recognition
 const toast = (text) => {
@@ -83,6 +86,11 @@ function drawCart(c) {
       ', ' +
       safe(c.city) +
       '</div>' +
+      '<button class="share-cart" data-action="group">' +
+      icon('users-round') +
+      'Group order' +
+      icon('chevron-right') +
+      '</button>' +
       c.items
         .map(
           (d) =>
@@ -159,6 +167,8 @@ function follow() {
       if (account) {
         profile = account.profile
         prefs()
+        clearChoices()
+        promptId = null
         drawCart(await api('cart'))
       }
     }
@@ -175,6 +185,11 @@ async function init() {
   drawCart(await api('cart'))
   orders = (await api('orders')).orders
   follow()
+  if (location.hash.startsWith('#group=')) {
+    joining = location.hash.slice(7)
+    history.replaceState(null, '', location.pathname + location.search)
+    await groupMenu()
+  }
 }
 function clearChoices() {
   for (const el of messages.querySelectorAll('.choices')) el.remove()
@@ -224,6 +239,7 @@ async function send(text) {
     if (data.event === 'error') throw Error(data.message)
     if (data.event === 'done') {
       done = true
+      promptId = data.prompt_id ?? null
       content.textContent = data.message
       drawCart(data.cart)
       if (!steps) details.remove()
@@ -241,7 +257,7 @@ async function send(text) {
     const res = await fetch('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text })
+      body: JSON.stringify({ text, prompt_id: promptId })
     })
     if (!res.ok) throw Error((await res.json().catch(() => null))?.error || 'Please try again shortly.')
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
@@ -275,6 +291,80 @@ function modal(title, html) {
     '<p id="form-error" class="warn" role="alert"></p>'
   if (!dialog.open) dialog.showModal()
   icons()
+}
+async function group() {
+  const open = await api('group')
+  const link =
+    open && open.expires === invitation?.expires ? location.origin + '/#group=' + invitation.code : ''
+  modal(
+    'Group order',
+    '<div class="group"><p>Invite friends to add dishes from <b>' +
+      safe(cart.restaurant) +
+      '</b>. They can’t see your address or check out. You review the final total.</p>' +
+      (open
+        ? '<p class="muted">Anyone with the link can add items until ' +
+          new Date(open.expires).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) +
+          ' or until you close the link.</p>' +
+          (link
+            ? '<label>Invite link<input id="invite" readonly value="' +
+              safe(link) +
+              '"></label><button class="primary" data-action="copy">' +
+              icon('copy') +
+              'Copy link</button>'
+            : '<button class="primary" data-action="invite">Replace existing link</button>') +
+          '<button class="secondary" data-action="end">Close link</button>'
+        : '<p class="muted">Anyone with the link can add items for 30 minutes. Each addition requires a fresh review.</p>' +
+          '<button class="primary" data-action="invite">' +
+          icon('link') +
+          'Create invite link</button>') +
+      '</div>'
+  )
+}
+async function groupMenu(added) {
+  let menu
+  try {
+    menu = await api('group/menu', { code: joining })
+  } catch (error) {
+    modal('Group order', '<p class="group">' + safe(error.message) + '</p>')
+    return
+  }
+  const items = menu.dishes
+    .map(
+      (d) =>
+        '<div class="row line"><div><b>' +
+        safe(d.name) +
+        ' · ' +
+        money(d.price) +
+        '</b><small>' +
+        safe(d.veg_type) +
+        ' · Spice ' +
+        d.spice_level +
+        '/5' +
+        (d.allergens.length ? ' · Contains ' + safe(d.allergens.join(', ').replaceAll('_', ' ')) : '') +
+        '</small></div><div class="spacer"></div><button class="secondary" data-add="' +
+        d.id +
+        '" data-revision="' +
+        menu.revision +
+        '">Add</button></div>'
+    )
+    .join('')
+  modal(
+    'Join group order',
+    '<div class="group"><p>Add a dish from <b>' +
+      safe(menu.restaurant) +
+      '</b> to the host’s cart. The host reviews and places the order.</p>' +
+      '<p class="muted">Your preferences · ' +
+      diets[profile.diet] +
+      ' · ' +
+      (profile.allergens.length
+        ? 'Excluding ' + safe(profile.allergens.join(', ').replaceAll('_', ' '))
+        : 'No allergens set') +
+      ' <button class="edit" data-action="guestPrefs">Edit</button></p>' +
+      (added ? '<b class="added" role="status">Added to the host’s cart.</b>' : '') +
+      '<div class="group-menu">' +
+      (items || 'No matching dishes left for this group.') +
+      '</div></div>'
+  )
 }
 function showOrders() {
   modal(
@@ -422,6 +512,31 @@ const actions = {
   close: () => dialog.close(),
   preferences,
   orders: showOrders,
+  group,
+  invite: async () => {
+    invitation = await api('group', {})
+    await group()
+  },
+  copy: async () => {
+    const field = $('#invite')
+    field.select()
+    try {
+      await navigator.clipboard.writeText(field.value)
+      toast('Invite link copied')
+    } catch {
+      toast('Select Copy to share the highlighted link.')
+    }
+  },
+  end: async () => {
+    await api('group', null, 'DELETE')
+    invitation = undefined
+    dialog.close()
+    toast('Group link closed')
+  },
+  guestPrefs: () => {
+    preferences()
+    $('#preferences').dataset.group = 'true'
+  },
   mobile: () => $('aside').classList.toggle('open'),
   logout: async () => {
     stream?.close()
@@ -430,6 +545,7 @@ const actions = {
   },
   reset: async () => {
     await api('chat/reset', {})
+    promptId = null
     messages.replaceChildren()
     $('#welcome').hidden = false
     input.value = ''
@@ -443,6 +559,21 @@ document.addEventListener('click', async (e) => {
   if (busy && !['audio', 'mobile', 'close'].includes(btn.dataset.action))
     return toast('Wait for Genie to finish.')
   try {
+    if (btn.dataset.add) {
+      btn.disabled = true
+      try {
+        await api('group/add', {
+          code: joining,
+          dish_id: btn.dataset.add,
+          revision: Number(btn.dataset.revision)
+        })
+        await groupMenu(true)
+      } catch (error) {
+        await groupMenu()
+        toast(error.message)
+      }
+      return
+    }
     if (btn.dataset.action) await actions[btn.dataset.action]()
     if (btn.dataset.text) await send(btn.dataset.text)
     if (btn.dataset.item) {
@@ -471,11 +602,15 @@ dialog.addEventListener('submit', async (e) => {
         else delete body[key]
       const result = await api('profile', body, 'PUT')
       profile = result.profile
+      promptId = null
       drawCart(result.cart)
       prefs()
       clearChoices()
-      dialog.close()
-      toast('Preferences saved')
+      if (e.target.dataset.group) await groupMenu()
+      else {
+        dialog.close()
+        toast('Preferences saved')
+      }
     } else {
       if (e.target.id === 'signup') body.profile = profile
       await api(e.target.id, body)

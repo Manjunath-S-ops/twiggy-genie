@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+
+// Exercise the public interfaces without access to the implementation or database.
+const base = new URL(process.argv[2] ?? 'http://127.0.0.1:3000')
+assert(base.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(base.hostname))
+const request = (path, options = {}) =>
+  fetch(new URL(path, base), { redirect: 'error', signal: AbortSignal.timeout(60000), ...options })
+const health = await request('/health')
+assert.equal(health.status, 200)
+assert.equal((await health.json()).ok, true)
+assert.equal((await request('/mcp', { method: 'POST' })).status, 401)
+const session = await request('/api/eval/token', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ city: 'Bengaluru', diet: 'veg', allergens: ['peanut'], budget: 500 })
+})
+assert.equal(session.status, 200)
+const { token } = await session.json()
+assert(token)
+const headers = { Authorization: 'Bearer ' + token }
+const client = new Client({ name: 'twiggy-smoke', version: '1.0.0' })
+try {
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL('/mcp', base), {
+      requestInit: { headers, redirect: 'error' }
+    })
+  )
+  const { tools } = await client.listTools()
+  assert.deepEqual(tools.map((t) => t.name).sort(), [
+    'add_to_cart',
+    'cancel_order',
+    'get_menu',
+    'place_order',
+    'preview_order',
+    'search_restaurants',
+    'track_order',
+    'view_cart'
+  ])
+  assert(tools.every((t) => t.inputSchema && t.outputSchema))
+  const call = (name, args = {}) => client.callTool({ name, arguments: args })
+  const menu = (await call('get_menu', { restaurant_id: 'R001' })).structuredContent
+  assert(menu.dishes.some((d) => d.id === 'D0001'))
+  assert(menu.dishes.every((d) => d.veg_type === 'veg' && !d.allergens.includes('peanut')))
+  for (const dish_id of ['D0002', 'D0010'])
+    assert.equal((await call('add_to_cart', { dish_id })).isError, true)
+  assert.equal((await call('view_cart')).structuredContent.total, 0)
+  const response = await request('/api/chat', {
+    method: 'POST',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      text: "Order something spicy under ₹300 that arrives in 30 minutes, no peanuts, I'm vegetarian."
+    })
+  })
+  assert.equal(response.status, 200)
+  const events = (await response.text())
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line))
+  const result = events.at(-1)
+  assert.equal(result.kind, 'preview')
+  assert(events.some((e) => e.event === 'tool' && e.name === 'preview_order'))
+  assert(events.some((e) => e.event === 'delta'))
+  const cart = (await call('view_cart')).structuredContent
+  assert.deepEqual(result.cart, cart)
+  assert(cart.total > 0 && cart.total < 300 && cart.eta_minutes <= 30)
+  assert(
+    cart.items.every(
+      (d) => d.spice_level >= 4 && d.veg_type === 'veg' && !d.allergens.includes('peanut')
+    )
+  )
+  assert.deepEqual((await (await request('/api/orders', { headers })).json()).orders, [])
+  assert.equal((await call('add_to_cart', { mode: 'clear' })).structuredContent.total, 0)
+  console.log(
+    'Passed health, bearer auth, eight MCP tools, diet, allergens and a streamed preview at',
+    base.origin
+  )
+} finally {
+  await client.close()
+  await request('/api/logout', { method: 'POST', headers })
+}

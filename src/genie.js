@@ -1,5 +1,6 @@
 import { connect } from './mcp.js'
-import { Problem, byRestaurant, guard } from './catalogue.js'
+import { Problem, byRestaurant, matchesRestrictions } from './catalogue.js'
+import { randomUUID } from 'node:crypto'
 import { normalize, parse, interpret } from './intent.js'
 
 const yes =
@@ -26,39 +27,64 @@ const summary = (name, v) => {
   const count = cart.items.reduce((n, d) => n + d.quantity, 0)
   return count + (count === 1 ? ' item · ' : ' items · ') + rupees(cart.total)
 }
-function permitted(d, p, f) {
-  try {
-    guard(d, {
-      ...p,
-      diet: f.diet ?? p.diet,
-      allergens: [...p.allergens, ...(f.exclude_allergens ?? [])]
-    })
-  } catch {
-    return false
+function combine(plan, prior = {}, clarification = {}) {
+  const f = { ...clarification.filters, ...plan.filters }
+  const constraints = [prior.filters, clarification.filters, f].filter(Boolean)
+  f.exclude_allergens = [...new Set(constraints.flatMap((x) => x.exclude_allergens ?? []))]
+  f.diet = ['jain', 'veg', 'eggetarian'].find((diet) => constraints.some((x) => x.diet === diet))
+  f.max_eta_minutes ??= prior.filters?.max_eta_minutes
+  return {
+    ...plan,
+    filters: f,
+    cap: plan.cap ?? clarification.cap ?? prior.cap,
+    qty: plan.qty ?? clarification.qty
   }
-  return d.eta_minutes <= (f.max_eta_minutes ?? Infinity)
+}
+const mealMatches = {
+  breakfast: /dosa|idli|upma|vada|paratha|sprouts/i,
+  lunch: /thali|biryani|bowl|rice|salad|khichdi/i,
+  snack: /chaat|puri|pav|dabeli|vada|roll/i,
+  dinner: /paneer|dal|curry|chicken|khichdi|thali|biryani/i
+}
+export function mealNow(date = new Date()) {
+  const hour = Number(
+    new Intl.DateTimeFormat('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      hour: 'numeric',
+      hourCycle: 'h23'
+    }).format(date)
+  )
+  if (hour >= 5 && hour < 11) return 'breakfast'
+  if (hour >= 11 && hour < 15) return 'lunch'
+  if (hour >= 18 && hour < 23) return 'dinner'
+  return 'snack'
 }
 const options = ['Something spicy', 'A light meal', 'Dessert under ₹200']
-const target = (c, s) =>
-  c.items.length === 1
-    ? c.items[0]
-    : c.items.find(
-        (d) =>
-          s.includes(d.id.toLowerCase()) ||
-          s.includes(d.name.toLowerCase().split(' (')[0]) ||
-          d.name
-            .toLowerCase()
-            .split(' ')
-            .some((w) => w.length > 3 && s.includes(w))
-      )
+function target(c, s, swapping) {
+  const source = swapping ? s.split(/\b(?:for|with|to)\b/)[0] : s
+  const explicit = source.match(/\bd\d{4}\b/)?.[0]
+  if (explicit) return c.items.find((d) => d.id.toLowerCase() === explicit)
+  const query = parse(source).filters.query
+  if (!query && c.items.length === 1) return c.items[0]
+  if (query) {
+    const matches = c.items.filter((d) => d.name.toLowerCase().includes(query))
+    if (matches.length === 1) return matches[0]
+  }
+}
 
-export async function turn({ store, port, id, token, text, emit }) {
+export async function turn({ store, port, id, token, text, promptId, emit }) {
   const client = await connect(port, token)
   const state = store.conversation(id),
     p = store.profile(id)
   let s = normalize(text)
   if (state.alternative && yes.test(s)) s = state.alternative
-  if (state.editRequest && /^d\d{4}$/.test(s)) s = state.editRequest + ' ' + s
+  const selection = /^(?:the )?(first|second|third|1|2|3)(?: one)?[.! ]*$/.exec(s)
+  if (selection && state.picks) {
+    const index = { first: 1, second: 2, third: 3 }[selection[1]] ?? Number(selection[1])
+    if (state.picks[index - 1]) s = 'add ' + state.picks[index - 1].toLowerCase()
+  }
+  const selected = state.editRequest && /^d\d{4}$/.test(s) ? s.toUpperCase() : null
+  if (selected) s = state.editRequest
   const say = (kind, message, extra = {}) => ({ kind, message, ...extra })
   const ask = (message, choices = options) => say('clarify', message, { choices })
   const refuse = (message) => say('refuse', message, { choices: options })
@@ -80,7 +106,8 @@ export async function turn({ store, port, id, token, text, emit }) {
   }
   function show(preview, plan) {
     const { cart: c, stage } = preview
-    store.remember(id, { pending: preview.confirmation_id, plan })
+    const prompt_id = randomUUID()
+    store.remember(id, { pending: preview.confirmation_id, prompt_id, plan })
     const reasons = [
       c.over_budget ? 'your ' + rupees(c.budget) + ' budget' : '',
       c.total > 2000 ? '₹2,000' : ''
@@ -94,6 +121,7 @@ export async function turn({ store, port, id, token, text, emit }) {
           : 'Place this order?'
     return say(stage === 2 ? 'confirm_again' : 'preview', describe(c) + notice + ' ' + question, {
       cart: c,
+      prompt_id,
       choices: ['Yes', 'No']
     })
   }
@@ -103,6 +131,8 @@ export async function turn({ store, port, id, token, text, emit }) {
   }
   try {
     // Consume conversational consent on the next turn only. A tool cannot synthesize a yes.
+    if (yes.test(s) && promptId !== undefined && promptId !== state.prompt_id)
+      return ask('That preview is no longer current. Review the cart again?', ['Review cart'])
     store.remember(id, { plan: state.plan })
     if (yes.test(s)) {
       if (!state.pending)
@@ -121,14 +151,16 @@ export async function turn({ store, port, id, token, text, emit }) {
       })
     if (/^(?:please )?(?:dont|do not|never) (?:cancel|place|order|add|remove|clear)\b/.test(s))
       return say('declined', 'I haven’t changed your cart or orders.')
-    if (/\b(track|status|where is|cancel (?:my |the )?order)\b/.test(s)) {
+    const cancelling = /^(?:please )?cancel (?:my |the )?(?:last )?order(?: please)?[.! ]*$/.test(s)
+    if (cancelling || /\b(track|status|where is|cancel (?:my |the )?order)\b/.test(s)) {
       let o = await call('track_order')
-      if (s.includes('cancel')) o = await call('cancel_order', { order_id: o.order_id })
+      if (cancelling) o = await call('cancel_order', { order_id: o.order_id })
       return say('tracking', 'Your order is ' + o.status.toLowerCase().replaceAll('_', ' ') + '.', {
         order: o
       })
     }
     const c = await call('view_cart')
+    const prev = c.items.length ? (state.plan ?? {}) : {}
     const edit = (args) => call('add_to_cart', { ...args, expected_revision: c.revision })
     if (/\b(clear|empty) (?:the |my )?(?:cart|basket)\b/.test(s)) {
       await edit({ mode: 'clear' })
@@ -141,16 +173,25 @@ export async function turn({ store, port, id, token, text, emit }) {
     )
       return c.items.length ? await preview(c, state.plan) : ask('Your cart is empty. What sounds good?')
     if (/\b(usual|reorder|order again|repeat my|last order)\b/.test(s)) {
+      const request = combine(parse(s), prev, state.clarification)
+      if (request.unverified) return refuse('I can’t verify that restriction for a repeat order.')
       const last = store.history(id).find((o) => o.status !== 'CANCELLED')
       if (!last) return ask('I haven’t seen a past order yet. What would you like?')
       if (c.items.length)
         return ask('Want to clear the current cart first?', ['Clear cart', 'Review cart'])
-      const menu = await call('get_menu', { restaurant_id: last.cart.restaurant_id })
+      const { cuisine, min_rating, ...filters } = request.filters
+      const menu = await call('get_menu', { ...filters, restaurant_id: last.cart.restaurant_id })
+      const items = last.cart.items.map((x) => menu.dishes.find((y) => y.id === x.id))
       if (
         !menu.restaurant.is_open ||
-        last.cart.items.some((x) => !menu.dishes.some((y) => y.id === x.id))
+        (cuisine && cuisine !== menu.restaurant.cuisine) ||
+        menu.restaurant.rating < (min_rating ?? 0) ||
+        items.some((item) => !item)
       )
         return refuse('Your last order is unavailable with your current preferences.')
+      const total = items.reduce((sum, d, i) => sum + d.price * last.cart.items[i].quantity, 0)
+      if (total > (request.cap ?? Infinity))
+        return refuse('Your usual costs ' + rupees(total) + ' and exceeds your limit.')
       let next = c
       for (const d of last.cart.items)
         next = await call('add_to_cart', {
@@ -158,14 +199,16 @@ export async function turn({ store, port, id, token, text, emit }) {
           quantity: d.quantity,
           expected_revision: next.revision
         })
-      return await preview(next, {})
+      return await preview(next, request)
     }
     const removing = /^(?:please )?(remove|delete|take out)\b/.test(s)
     const swapping =
       /\b(swap|replace|instead|less spicy|milder|make it (?:mild|spicy|light|healthy))\b/.test(s)
     const updating =
       /\b(make (?:it|that)|change (?:it )?to|quantity|qty|double it|one more|halve it)\b/.test(s)
-    const old = target(c, s)
+    const old = selected
+      ? c.items.find((d) => d.id === selected)
+      : (removing || swapping || updating) && target(c, s, swapping)
     if ((removing || swapping || updating) && !old) {
       if (c.items.length) {
         store.remember(id, { plan: state.plan, editRequest: s })
@@ -175,7 +218,7 @@ export async function turn({ store, port, id, token, text, emit }) {
         )
       }
       const missing = parse(s)
-      store.remember(id, { clarification: missing })
+      store.remember(id, { clarification: combine(missing, prev, state.clarification) })
       return ask('Which dish would you like?')
     }
     if (removing) {
@@ -184,9 +227,13 @@ export async function turn({ store, port, id, token, text, emit }) {
         ? await preview(next, state.plan)
         : say('cleared', 'Removed ' + old.name + '. Your cart is empty.', { choices: options })
     }
-    const input = swapping ? s.split(/\b(?:for|with|to)\b/).at(-1) : s
-    let plan = parse(input)
-    if (state.editRequest && swapping) delete plan.dishId
+    const input = swapping ? s.replace(/^.*?\b(?:for|with|to)\b/, '') : s
+    let plan = combine(parse(input), prev, state.clarification)
+    if (/\b(?:suggest|recommend)\b.*\b(?:right now|for now)\b/.test(s)) {
+      plan.meal ??= mealNow()
+      plan.explicit = true
+      plan.cap ??= p.budget
+    }
     if (plan.unverified)
       return refuse(
         'I can’t verify that ingredient or dietary restriction using this menu. I haven’t added anything.'
@@ -199,9 +246,7 @@ export async function turn({ store, port, id, token, text, emit }) {
           p.city +
           '. Which other restaurant or dish would you like?'
       )
-    const prev = state.plan ?? {}
-    const prior = prev.filters ?? {}
-    if (updating && !swapping && (plan.qty || /double it|one more|halve it/.test(s))) {
+    if (updating && !swapping && (plan.qty != null || /double it|one more|halve it/.test(s))) {
       const qty =
         plan.qty ??
         (s.includes('one more')
@@ -210,16 +255,17 @@ export async function turn({ store, port, id, token, text, emit }) {
             ? Math.ceil(old.quantity / 2)
             : old.quantity * 2)
       const total = c.total - old.subtotal + qty * old.price
-      if (qty > 99) return refuse('I can add up to 99 portions of one item.')
+      if (qty < 1 || qty > 99) return refuse('Choose between 1 and 99 portions.')
       if (total > (plan.cap ?? prev.cap ?? Infinity))
         return ask(
           'That would cost ' + rupees(total) + ' and exceed your limit. Keep the current cart?',
           ['Review cart', 'Clear cart']
         )
-      if (c.items.some((d) => !permitted(d, p, plan.filters)))
+      if (c.items.some((d) => !matchesRestrictions(d, plan.filters)))
         return refuse('This cart conflicts with your new request.')
       return await preview(await edit({ mode: 'set', dish_id: old.id, quantity: qty }), {
         ...prev,
+        filters: plan.filters,
         qty,
         cap: plan.cap ?? prev.cap
       })
@@ -237,33 +283,21 @@ export async function turn({ store, port, id, token, text, emit }) {
       }
       plan.filters = { ...parsed, ...plan.filters }
     }
-    const remembered = state.clarification
-    const f = { ...remembered?.filters, ...plan.filters }
-    const restrictions = c.items.length ? prior : {}
-    f.exclude_allergens = [
-      ...new Set([
-        ...(restrictions.exclude_allergens ?? []),
-        ...(remembered?.filters?.exclude_allergens ?? []),
-        ...(f.exclude_allergens ?? [])
-      ])
-    ]
-    const diets = [f.diet, restrictions.diet, remembered?.filters?.diet]
-    f.diet = ['jain', 'veg', 'eggetarian'].find((x) => diets.includes(x))
-    f.max_eta_minutes ??= restrictions.max_eta_minutes
+    const f = plan.filters
     if (swapping && /less spicy|milder/.test(s)) {
       if (old.spice_level === 1) return refuse('That dish is already at the lowest spice level.')
       f.max_spice = old.spice_level - 1
       delete f.min_spice
       if (!/\b(for|with|to)\b/.test(s)) delete f.query
     }
-    const qty = plan.qty ?? (swapping ? old.quantity : (remembered?.qty ?? 1))
-    const cap = plan.cap ?? remembered?.cap ?? (c.items.length ? prev.cap : undefined)
+    const qty = plan.qty ?? (swapping ? old.quantity : 1)
+    const cap = plan.cap
     const remaining = c.items.filter((d) => !swapping || d.id !== old.id)
     const base = remaining.reduce((a, d) => a + d.subtotal, 0)
-    if (remaining.some((d) => !permitted(d, p, f)))
+    if (remaining.some((d) => !matchesRestrictions(d, f)))
       return refuse('An existing item conflicts with your request. Review or clear your cart first.')
-    if (cap != null) f.max_price = Math.max(0, Math.floor((cap - base) / qty))
     if (!qty || qty > 99) return refuse('Choose between 1 and 99 portions.')
+    if (cap != null) f.max_price = Math.max(0, Math.floor((cap - base) / qty))
     const restaurant = plan.restaurant ?? (remaining.length ? c.restaurant_id : undefined)
     let candidates
     if (restaurant) {
@@ -298,7 +332,7 @@ export async function turn({ store, port, id, token, text, emit }) {
         ' for this cart and your preferences' +
         reasons +
         '.'
-      if (qty > 1 && f.query?.includes(' ')) {
+      if (!swapping && !restaurant && !plan.dishId && qty > 1 && f.query?.includes(' ')) {
         const alt = await call('search_restaurants', { ...f, query: f.query.split(' ')[0] })
         const term = f.query.toLowerCase().split(' ')[0]
         const d = alt.restaurants
@@ -343,7 +377,8 @@ export async function turn({ store, port, id, token, text, emit }) {
         byRestaurant.get(d.restaurant_id).rating -
         d.eta_minutes * (plan.fast ? 2 : 0.045) -
         d.price * (plan.cheap ? 1 : 0.002) +
-        (plan.light && light ? 9 : 0) -
+        (plan.light && light ? 9 : 0) +
+        (mealMatches[plan.meal]?.test(d.name) ? 5 : 0) -
         (cost > p.budget ? 30 : 0) -
         (!f.query &&
         !f.cuisine &&
@@ -355,15 +390,29 @@ export async function turn({ store, port, id, token, text, emit }) {
     }
     candidates.sort((a, b) => score(b) - score(a))
     const d = candidates[0]
-    if (/\b(show|list|browse|options|menu|find|suggest)\b/.test(s)) {
-      const picks = candidates.slice(0, 3)
+    if (/\b(show|list|browse|options|menu|find|suggest|recommend)\b/.test(s)) {
+      const picks = [...Map.groupBy(candidates, (x) => x.name.split(' (')[0]).values()]
+        .slice(0, 3)
+        .map((group) => group[0])
       store.remember(id, {
         plan: prev,
-        clarification: { qty, cap, filters: { diet: f.diet, exclude_allergens: f.exclude_allergens } }
+        picks: picks.map((x) => x.id),
+        clarification: {
+          qty,
+          cap,
+          filters: {
+            diet: f.diet,
+            exclude_allergens: f.exclude_allergens,
+            max_eta_minutes: f.max_eta_minutes
+          }
+        }
       })
       return say(
         'options',
-        picks.map((x) => x.name + ' · ' + rupees(x.price) + ' · ' + x.eta_minutes + ' min').join('\n') +
+        (plan.meal ? 'My ' + plan.meal + ' picks\n' : '') +
+          picks
+            .map((x) => x.name + ' · ' + rupees(x.price * qty) + ' · ' + x.eta_minutes + ' min')
+            .join('\n') +
           '\nWhich would you like?',
         { choices: picks.map((x) => 'Add ' + x.name + ' ' + x.id) }
       )

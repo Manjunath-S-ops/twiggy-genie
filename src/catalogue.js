@@ -105,6 +105,13 @@ function conflicts(d, allergens) {
       (a === 'fish' && /\bfish\b/i.test(d.name))
   )
 }
+export function matchesRestrictions(d, filters = {}) {
+  return (
+    allowed(d, filters.diet) &&
+    !conflicts(d, filters.exclude_allergens ?? []) &&
+    d.eta_minutes <= (filters.max_eta_minutes ?? Infinity)
+  )
+}
 export function guard(d, p) {
   check(d, 'DISH_NOT_FOUND', 'Dish not found.', 404)
   const r = byRestaurant.get(d.restaurant_id)

@@ -21,10 +21,10 @@ const numbers = {
   teen: 3,
   chaar: 4
 }
-const countPattern = '(\\d{1,2}|' + Object.keys(numbers).join('|') + ')'
+const countPattern = '(\\d+|' + Object.keys(numbers).join('|') + ')'
 const count = (s) => numbers[s] ?? Number(s)
 const allergens = {
-  peanut: 'peanuts?|groundnuts?|moongfali',
+  peanut: 'peanuts?|groundnuts?|m[ou]+ngfali',
   tree_nut: 'tree[ -]?nuts?|cashews?|almonds?|pistachios?',
   nuts: 'nuts?',
   soy: 'soy(?:a)?',
@@ -41,8 +41,14 @@ export function normalize(text) {
     .replace(/\bnon[ -]?veg(?:etarian)?\b/g, 'nonveg')
     .replace(/\bbiryanis\b/g, 'biryani')
     .replace(/\bdosas\b/g, 'dosa')
-    .replace(/\b(halka|lightweight)\b/g, 'light')
+    .replace(/\b(halka|halki|lightweight)\b/g, 'light')
     .replace(/\b(teekha|tikha|teekhi)\b/g, 'spicy')
+    .replace(/\b(?:kam mirch|kam mirchi)\b/g, 'mild')
+    .replace(/\b(?:bina|bagair)\b/g, 'without')
+    .replace(/\b(?:nashta|naashta)\b/g, 'breakfast')
+    .replace(/\b(?:mujhe|lao|mangao|bhejo)\b/g, 'get')
+    .replace(/\b(?:kar do|kardo)\b/g, '')
+    .replace(/\b(?:nahi|nahin) chahiye\b/g, 'nahi')
     .replace(/\b(meetha|mitha|sweets?)\b/g, 'dessert')
     .replace(/\b(shakahari|vegetarian)\b/g, 'veg')
     .replace(/(\d),(?=\d{3}\b)/g, '$1')
@@ -67,11 +73,12 @@ export function parse(text) {
       /(?:under|below|less than|within|up to|at most|max(?:imum)?|budget(?: of| is)?)\s*(?:rs\.?|inr|₹)?\s*(\d{1,6})(?!\d|\s*(?:mins?|minutes?|hours?)\b)/
     ) ??
     s.match(/(?:₹|rs\.?|inr)\s*(\d{1,6})/) ??
-    s.match(/(\d+)\s*(?:rupees|rs\b|ke andar)/)
+    s.match(/(\d+)\s*(?:rupees|rs\b|ke andar|ke neeche)/)
   if (limit) plan.cap = Number(limit[1]) - (/^(under|below|less)/.test(limit[0]) ? 1 : 0)
   const mins = s.match(/(\d+)\s*(?:minutes?|mins?|minut)\b/)
   if (mins) f.max_eta_minutes = Number(mins[1])
   else if (/half an hour|half hour/.test(s)) f.max_eta_minutes = 30
+  else if (/\b(?:an|one|1) hour\b/.test(s)) f.max_eta_minutes = 60
   const rating =
     s.match(/(?:rated?|rating|stars?)\s*(?:above|over|at least|of)?\s*([1-5](?:\.\d)?)/) ??
     s.match(/([1-5](?:\.\d)?)\+?\s*stars?/)
@@ -81,18 +88,18 @@ export function parse(text) {
       new RegExp(
         '\\b(?:make (?:that|it)|change (?:it )?to|for|quantity|qty|x)\\s+' +
           countPattern +
-          '\\b(?!\\s*(?:min|rupee|rs))'
+          '\\b(?!\\s*(?:min|hour|rupee|rs|ke andar|ke neeche))'
       )
     ) ??
     s.match(
       new RegExp(
         '(?:^|\\b(?:get|order|bring|add|want|me|send|chahiye|please) )' +
           countPattern +
-          '\\b(?!\\s*(?:min|rupee|rs|stars?))'
+          '\\b(?!\\s*(?:min|hour|rupee|rs|stars?|ke andar|ke neeche))'
       )
     ) ??
-    s.match(/\b(\d{1,2})x\b/)
-  if (qty) plan.qty = count(qty[1])
+    s.match(/\b(\d+)x\b/)
+  if (qty && !(qty[1] === 'do' && /\bdo (?:not|you|we|i)\b/.test(s))) plan.qty = count(qty[1])
   if (/\b(jain)\b/.test(s)) f.diet = 'jain'
   else if (/\b(veg|meatless|no meat)\b/.test(s)) f.diet = 'veg'
   else if (/\beggetarian\b/.test(s)) f.diet = 'eggetarian'
@@ -143,6 +150,7 @@ export function parse(text) {
   plan.light = /\b(light|healthy|fresh)\b/.test(s)
   plan.fast = /\b(fast|quick|soon|asap|jaldi|fastest)\b/.test(s)
   plan.cheap = /\b(cheap|cheapest|affordable|budget friendly)\b/.test(s)
+  plan.meal = s.match(/\b(breakfast|lunch|dinner|snack)\b/)?.[1]
   const cuisine = cuisines.find((c) => s.includes(c.toLowerCase().replace('desserts', 'dessert')))
   if (cuisine && cuisine !== 'Biryani' && cuisine !== 'Healthy') f.cuisine = cuisine
   const exact = names.find((n) => s.includes(n))

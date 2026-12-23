@@ -2,6 +2,8 @@
 
 An ordering assistant for Bengaluru, Mumbai, Delhi, Hyderabad, Chennai and Pune. The web chat and third-party MCP clients use the same eight commerce tools. All orders and delivery events are simulated.
 
+[Run locally](#run-locally) · [Get a test token](#get-a-bearer-token) · [Connect MCP](#connect-an-mcp-client) · [Evaluation](#evaluation) · [Deploy on Render](#deployment) · [Architecture](ARCHITECTURE.md)
+
 ![Genie with a live cart and editable preferences](docs/genie.png)
 
 ## Run locally
@@ -23,8 +25,20 @@ Try these conversations, clearing the cart between them.
 - “Spicy paneer”, “make it two”, “swap the paneer for something less spicy”, “yes”. If the total exceeds your budget, confirm the amount again.
 - “Something nice” triggers one question. “Show me dosa” lists choices. “Kuch teekha 300 ke andar” and “haan” illustrate the limited Hinglish vocabulary.
 - “Track order”, “cancel order”, or “my usual”. Reordering uses the latest non-cancelled order and checks the current menu and profile before previewing it.
+- “Mujhe do dosa bina moongfali 500 ke andar” asks for two dosas within ₹500 without peanuts. Review the quantities and say “haan” to approve or “nahi” to decline.
+- **What’s good right now?** suggests up to three distinct dishes within budget for breakfast, lunch, a snack or dinner using Indian Standard Time. Say “the second one” or choose a dish to preview it.
 
 Expand the tool count to see live calls and results. The microphone fills the message box for review. The speaker button enables spoken replies. Speech availability depends on browser support, microphone permission and a secure context. Browser speech services may process audio remotely.
+
+### Try a group order
+
+1. With an empty Bengaluru cart, enter “Order D0001”. Open **Group order → Create invite link** in the cart.
+2. Copy the link into a private window or a different browser profile. For a friend on another device, use a deployed HTTPS origin. The guest can edit their diet and allergens before adding an item.
+3. Add Idli Sambar. Watch the host’s cart update. Only the host can review the whole order and confirm it. Each addition cancels the previous approval. Close the link to freeze contributions.
+
+Anyone with a valid link and a guest or signed-in session can add eligible items, one portion per click. The invite reveals a filtered menu for the host’s restaurant. The host's address, account, full cart and confirmation IDs stay private. Links last 30 minutes and close on checkout, cart clearing, a restaurant change or a profile save by the host. A new link replaces the old one.
+
+<img src="docs/group.png" width="300" alt="A guest selecting a dish from the shared restaurant menu">
 
 ## Get a bearer token
 
@@ -98,7 +112,9 @@ All amounts are integer rupees with no added fees. The same bearer works for aut
 | `GET /api/cart`, `POST /api/cart`, `DELETE /api/cart` | Read, edit or clear a single-restaurant cart. Supply `expected_revision` to reject stale edits. |
 | `POST /api/orders/preview`, `POST /api/orders` | Preview and place with the same confirmation rules as MCP. |
 | `GET /api/orders`, `GET /api/orders/:order_id`, `POST /api/orders/:order_id/cancel` | History, status and cancellation. |
-| `POST /api/chat`, `POST /api/chat/reset` | Send `{"text":"..." }` for an NDJSON stream or start a fresh conversation while retaining the cart. |
+| `POST /api/chat`, `POST /api/chat/reset` | Send `{"text":"..."}` for an NDJSON stream or start a fresh conversation while retaining the cart. Browser clients send the last displayed `prompt_id` or null to reject stale confirmations across tabs. |
+| `GET /api/group`, `POST /api/group`, `DELETE /api/group` | Read expiry, issue a new invite, or revoke the host’s link. Start with a nonempty cart. |
+| `POST /api/group/menu`, `POST /api/group/add` | A guest supplies `code` to read eligible dishes and the current revision. Include `dish_id` and `revision` to add one serving. |
 | `GET /api/events`, `GET /health` | Authenticated SSE for cart revisions and order status, plus a public health check. |
 
 ## Evaluation
@@ -115,15 +131,33 @@ The browser test uses installed Chrome through Playwright Core. Set `BROWSER_CHA
 
 | Sample intents | Task success | Constraint violations | Mean MCP calls per task | Mean task latency | Model cost |
 | --- | --- | --- | --- | --- | --- |
-| 40 | 35/40 (87.5%) | 0 | 3.17 | 58.58 ms | US$0 |
+| 40 | 35/40 (87.5%) | 0 | 3.60 | 110.72 ms | US$0 |
 
 [Per-intent outcomes](eval-results.json) include responses, failure reasons, tool counts and elapsed time. Recorded on Windows with Node 22.19. The harness creates fresh users, sends the sample text through the chat HTTP endpoint, traverses real loopback MCP calls and answers yes to valid previews. It inspects the original dish records, cart and order history independently. Timing includes chat, automatic follow-ups and verification reads after user creation. The artificial word delay, optional remote model, browser rendering, human response time and hosting cost are excluded. The score is for this finite suite, which repeats some templates across cities.
 
 **Five unfulfilled requests** remain counted as failures. Pune has no paneer biryani for intent 5. Delhi and Pune lack chicken biryani for 15 and 29. Mumbai and Hyderabad have no dessert restaurants for 20 and 34. Genie offers an alternative where available or declines. Intent 6 names an absent merchant, so the grader requires an explanation and no addition. A separate integration test checks every seeded restaurant for injection leakage.
 
-For intent 5, the agent now quotes a real paneer alternative and asks before substituting. Accepting the substitution opens a preview. Two further approvals are required for the ₹2,280 cart. The regression test verifies that the first checkout approval creates no order.
+**Three substitutions completed separately.** The harness accepts the quoted alternatives for intents 5, 15 and 29. It checks the item, quantity and price against the offer and verifies that accepting the suggestion only creates a preview. Follow-up calls and timing are included in the averages. All three remain exact-request failures.
+
+For intent 5, the agent now quotes ten servings of Kadai Paneer for ₹2,280 and asks before substituting. Two further approvals are required for this cart. The regression test verifies that the first checkout approval creates no order. The two dessert requests leave the cart unchanged.
 
 ## Deployment
+
+### Render
+
+[Deploy Twiggy Genie to Render](https://render.com/deploy?repo=https://github.com/Manjunath-S-ops/twiggy-genie)
+
+Review the charges before creating the service. The [Blueprint](render.yaml) uses one Docker web service in Singapore on the **paid Starter plan** with a 1 GB [persistent disk](https://render.com/docs/disks) mounted at `/app/.runtime`. This keeps the database across restarts and deployments. Secure cookies are enabled. The health check is `GET /health`. Automatic deploys are disabled so you control when the single instance restarts.
+
+When the service is live, copy its HTTPS origin from the dashboard. Use that origin for the web app, append `/api/eval/token` for profile creation and `/mcp` for the evaluator. Replace the example origin below with the assigned URL.
+
+```sh
+npm run smoke -- https://your-service.onrender.com
+```
+
+The check creates a disposable evaluator session, verifies bearer authentication and tool discovery, tries a prohibited allergen and a diet mismatch, and runs the brief’s spicy-meal request through chat. It compares the preview with the MCP cart, checks that no order was placed, clears the cart and signs out. The local default is `http://127.0.0.1:3000`.
+
+### Docker Compose
 
 ```sh
 docker compose up --build -d

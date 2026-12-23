@@ -24,8 +24,8 @@ export async function harness(options = {}) {
   }
   const fresh = async (profile = { diet: 'veg', allergens: [], city: 'Bengaluru' }) =>
     (await api('/api/eval/token', null, profile)).token
-  async function chat(token, text) {
-    const res = await request('/api/chat', token, { text })
+  async function chat(token, text, prompt_id) {
+    const res = await request('/api/chat', token, { text, prompt_id })
     if (!res.ok) throw Error(res.status + ' ' + (await res.text()))
     const events = (await res.text())
       .trim()
