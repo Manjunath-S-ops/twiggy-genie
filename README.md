@@ -147,7 +147,14 @@ For intent 5, the agent now quotes ten servings of Kadai Paneer for ₹2,280 and
 
 [Deploy Twiggy Genie to Render](https://render.com/deploy?repo=https://github.com/Manjunath-S-ops/twiggy-genie)
 
-Review the charges before creating the service. The [Blueprint](render.yaml) uses one Docker web service in Singapore on the **paid Starter plan** with a 1 GB [persistent disk](https://render.com/docs/disks) mounted at `/app/.runtime`. This keeps the database across restarts and deployments. Secure cookies are enabled. The health check is `GET /health`. Automatic deploys are disabled so you control when the single instance restarts.
+The [Blueprint](render.yaml) runs the web app, Commerce API and MCP endpoint on **one Free Docker web service** in Singapore. It uses the built-in local planner, secure cookies and a `/health` probe. There is no separate database, attached disk or required API key. Automatic deploys are off.
+
+1. Sign in at the [Render dashboard](https://dashboard.render.com/) with GitHub. Complete any verification on GitHub or Render. Keep passwords, codes and tokens private.
+2. Open the deployment link above. Select a free workspace without a payment method to avoid overage charges. Confirm the repository is `Manjunath-S-ops/twiggy-genie` on `main`. If asked to install the GitHub integration, grant access only to this repo.
+3. Review the proposed resources. Proceed only if there is one **Free** web service, zero paid add-ons and a $0 estimate. Stop if asked to add billing details or select a paid plan. Choose **Deploy** or **Apply** and wait for **Live**.
+4. Open the assigned HTTPS URL and visit `/health` before running checks. After future pushes use **Manual Deploy → Deploy latest commit**.
+
+**Free hosting is temporary.** [Render Free](https://render.com/docs/free) sleeps after 15 idle minutes. Waking can take about a minute. Restarts, redeploys and sleep erase the local SQLite database, including accounts, sessions, carts and orders. The official catalogue reloads automatically. Refresh the page and request a new evaluator token after a restart. Use local Docker Compose for durable demo data. Render's free bandwidth and build allowances are shared by the workspace.
 
 When the service is live, copy its HTTPS origin from the dashboard. Use that origin for the web app, append `/api/eval/token` for profile creation and `/mcp` for the evaluator. Replace the example origin below with the assigned URL.
 
