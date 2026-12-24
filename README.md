@@ -2,6 +2,16 @@
 
 An ordering assistant for Bengaluru, Mumbai, Delhi, Hyderabad, Chennai and Pune. The web chat and third-party MCP clients use the same eight commerce tools. All orders and delivery events are simulated.
 
+[Open the live Genie app](https://twiggy-genie-j9sd.onrender.com/) · [Check service health](https://twiggy-genie-j9sd.onrender.com/health)
+
+| Live interface | URL |
+| --- | --- |
+| Commerce API base URL | `https://twiggy-genie-j9sd.onrender.com/api` |
+| Create an evaluator session | `POST https://twiggy-genie-j9sd.onrender.com/api/eval/token` |
+| MCP (Streamable HTTP) | `https://twiggy-genie-j9sd.onrender.com/mcp` |
+
+The free instance can take about a minute to wake. Wait for the health check to return `{"ok":true}`, then [create a fresh bearer token](#get-a-bearer-token). The app and MCP endpoint use the same backend.
+
 [Run locally](#run-locally) · [Get a test token](#get-a-bearer-token) · [Connect MCP](#connect-an-mcp-client) · [Evaluation](#evaluation) · [Deploy on Render](#deployment) · [Architecture](ARCHITECTURE.md)
 
 ![Genie with a live cart and editable preferences](docs/genie.png)
@@ -55,10 +65,10 @@ Anyone with a valid link and a guest or signed-in session can add eligible items
 
 ## Get a bearer token
 
-`POST /api/eval/token` creates a **fresh isolated user on every call**. Keep the same token throughout a scenario and out of logs, screenshots and commits. Sessions last up to seven days. After a Render Free restart, request a fresh token.
+`POST /api/eval/token` creates a **fresh isolated user on every call**. Keep the same token throughout a scenario and out of logs, screenshots and commits. Sessions last up to seven days. After a Render Free restart, request a fresh token. The examples use the live demo. For local testing, replace the origin with `http://127.0.0.1:3000` throughout.
 
 ```sh
-curl -sS http://127.0.0.1:3000/api/eval/token \
+curl -sS https://twiggy-genie-j9sd.onrender.com/api/eval/token \
   -H 'Content-Type: application/json' \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 ```
@@ -70,7 +80,7 @@ curl -sS http://127.0.0.1:3000/api/eval/token \
 PowerShell example
 
 ```powershell
-$base = 'http://127.0.0.1:3000'
+$base = 'https://twiggy-genie-j9sd.onrender.com'
 $profile = @{diet='veg'; allergens=@('peanut'); city='Bengaluru'; budget=500}
 $session = Invoke-RestMethod -Method Post -Uri "$base/api/eval/token" -ContentType 'application/json' -Body ($profile | ConvertTo-Json)
 $headers = @{ Authorization = "Bearer $($session.token)" }
@@ -81,7 +91,7 @@ Profiles accept `veg`, `jain`, `eggetarian` or `nonveg`. Supported allergen labe
 
 ## Connect an MCP client
 
-Use **Streamable HTTP** at `http://127.0.0.1:3000/mcp` or the deployed HTTPS origin with the same path. Set the request header `Authorization: Bearer <token>`. The server uses stateless HTTP POST with JSON responses. Clients should accept both `application/json` and `text/event-stream`. Browser cookies alone cannot authorize MCP.
+Use **Streamable HTTP** at `https://twiggy-genie-j9sd.onrender.com/mcp` or `http://127.0.0.1:3000/mcp` locally. Send the token from the same origin in the request header `Authorization: Bearer <token>`. The server uses stateless HTTP POST with JSON responses. Clients should accept both `application/json` and `text/event-stream`. Browser cookies alone cannot authorize MCP.
 
 For MCP Inspector, use Node 22.19+ and a disposable token. In the same PowerShell window as the example above, run
 
@@ -175,10 +185,10 @@ The [Blueprint](render.yaml) runs the web app, Commerce API and MCP endpoint on 
 
 **Free hosting is temporary.** [Render Free](https://render.com/docs/free) sleeps after 15 idle minutes. Waking can take about a minute. Restarts, redeploys and sleep erase the local SQLite database, including accounts, sessions, carts and orders. The official catalogue reloads automatically. Refresh the page and request a new evaluator token after a restart. Use local Docker Compose for durable demo data. Render's free bandwidth and build allowances are shared by the workspace.
 
-When the service is live, copy its HTTPS origin from the dashboard. Use that origin for the web app, append `/api/eval/token` for profile creation and `/mcp` for the evaluator. Replace the example origin below with the assigned URL.
+To check the running demo, use the following command. For a separate deployment, substitute the HTTPS origin assigned by Render.
 
 ```sh
-npm run smoke -- https://your-service.onrender.com
+npm run smoke -- https://twiggy-genie-j9sd.onrender.com
 ```
 
 The check creates a disposable evaluator session, verifies bearer authentication and tool discovery, tries a prohibited allergen and a diet mismatch, and runs the brief’s spicy-meal request through chat. It compares the preview with the MCP cart, checks that no order was placed, clears the cart and signs out. The local default is `http://127.0.0.1:3000`.
