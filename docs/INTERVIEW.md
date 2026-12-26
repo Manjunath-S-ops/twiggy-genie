@@ -2,7 +2,7 @@
 
 ## Before the interview
 
-Use the checked-out revision locally until the new version is deployed. Run `npm ci`, `npm test`, `npm run eval` and `npm run build -- --verify` beforehand. Start the server with `npm start`. Open [Genie](http://127.0.0.1:3000) in a private window with the Bengaluru vegetarian guest. Use a fresh cart and a ₹500 default budget.
+For a reproducible local demo, run `npm ci`, `npm test`, `npm run eval` and `npm run build -- --verify` beforehand. Start the server with `npm start`. Open [Genie](http://127.0.0.1:3000) in a private window. The [automatic guest session](../README.md#test-login) starts with a Bengaluru vegetarian profile, an empty cart and a ₹500 budget.
 
 Prepare the [Inspector CLI](../README.md#connect-an-mcp-client) and the [evaluation report](../eval-results.json). Keep secrets, developer tools, terminal history and provider dashboards off the shared screen. Use the local planner unless you have already configured a free Groq account and verified it with `npm run test:llm`. Check the visible mode on each reply. Do not present a fallback as a model call.
 

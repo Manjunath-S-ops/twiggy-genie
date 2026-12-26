@@ -10,9 +10,33 @@ An ordering assistant for Bengaluru, Mumbai, Delhi, Hyderabad, Chennai and Pune.
 | Create an evaluator session | `POST https://twiggy-genie-j9sd.onrender.com/api/eval/token` |
 | MCP (Streamable HTTP) | `https://twiggy-genie-j9sd.onrender.com/mcp` |
 
-The free instance can take about a minute to wake. Wait for the health check to return `{"ok":true}`, then [create a fresh bearer token](#get-a-bearer-token). The app and MCP endpoint use the same backend. The results below describe this checkout, verified locally. The hosted demo and public repository still run the earlier release until these changes are published and deployed. See the [five-minute interview guide](docs/INTERVIEW.md).
+The free instance can take about a minute to wake. Once the health check returns `{"ok":true}`, open the app for automatic guest access. For API or MCP testing, [create a fresh bearer token](#get-a-bearer-token) on the same host.
 
-[Run locally](#run-locally) · [Get a test token](#get-a-bearer-token) · [Connect MCP](#connect-an-mcp-client) · [Evaluation](#evaluation) · [Deploy on Render](#deployment) · [Architecture](ARCHITECTURE.md)
+[Test Login](#test-login) · [Feature Status](#feature-status) · [Run locally](#run-locally) · [Connect MCP](#connect-an-mcp-client) · [AI Usage Log](#ai-usage-log) · [Evaluation](#evaluation) · [Architecture](ARCHITECTURE.md) · [Five-minute demo](docs/INTERVIEW.md)
+
+## Test Login
+
+**Guest access.** Open [Genie](https://twiggy-genie-j9sd.onrender.com/) in a fresh private window. The app creates a guest session automatically when there is no active session. No shared email or password is required. The default guest is vegetarian, with Bengaluru delivery, no declared allergens and a ₹500 budget.
+
+**Personal test account.** Choose **Sign in → Create an account**. Enter an email address you control and a unique password of 8–128 characters. Select **Create account**. The new account copies your guest preferences and starts with an empty cart and order history. Use **Sign in** to reopen that account later.
+
+**API and MCP evaluation.** Send a profile as JSON to `POST /api/eval/token`. Each call creates a separate user. Keep the returned `token` private and reuse it as `Authorization: Bearer <token>` on the same host throughout the scenario. The browser guest cookie cannot authorize MCP. See the [curl and PowerShell examples](#get-a-bearer-token).
+
+## Feature Status
+
+These results cover the submitted code. The storage backend and AI provider depend on the environment where the app runs.
+
+| Feature | Status | What was checked |
+| --- | --- | --- |
+| Catalogue and discovery | Verified | With an unrestricted profile per city and closed restaurants included for inspection, the [catalogue test](tests/regression.test.js) found all 3,000 official dish IDs across 120 restaurants in six cities. |
+| Ordering conversation | Verified | Quantity edits, substitutions, explicit spending limits, diet, allergens, ETA and approval checks are covered by [regression tests](tests/regression.test.js). |
+| MCP and Commerce API | Verified | [MCP Inspector](scripts/inspector.js) called all eight tools over authenticated Streamable HTTP. REST and MCP share the commerce handlers. |
+| Guest, account and group flows | Verified | [Browser tests](scripts/browser.js) exercised desktop and mobile layouts, account access, shared carts and live updates. |
+| Groq discovery | Optional, live-tested | All three [live checks](scripts/verify-ai.js) executed the expected read tool. The local planner also works without a model key. |
+| Storage | Verified | SQLite and local PostgreSQL passed 121 tests each. A [Neon restart check](scripts/verify-build.js) restored the same session and cart. |
+| Order fulfilment | Simulated | Placement, tracking and cancellation update application state. No merchant receives an order and no payment is taken. |
+| Voice input and playback | Browser-dependent | Microphone access and speech support depend on the browser and device. Text chat works independently. |
+| Official evaluation | 35/40 exact | Four other requests completed with consent to a substitute. One had no eligible alternative. The [evaluation report](eval-results.json) records zero constraint violations. |
 
 ![Genie with a live cart and editable preferences](docs/genie.png)
 
@@ -42,7 +66,7 @@ The default source is the unmodified v1 JSON in `data/`. The script verifies the
 
 ### Try Genie
 
-You start in a fresh guest profile with a vegetarian diet, Bengaluru delivery, no declared allergens and a ₹500 budget. Select the location or **Edit** to change preferences. **Sign in → Create an account** copies preferences to a new account with an empty cart. The address is a label. Supply coordinates to change the ETA from the city-centre estimate.
+Select the location or **Edit** to change preferences. The address is a label. Supply coordinates to change the ETA from the city-centre estimate.
 
 Try these conversations, clearing the cart between them.
 
@@ -68,6 +92,20 @@ Anyone with a valid link and a guest or signed-in session can add eligible items
 
 <img src="docs/group.png" width="300" alt="A guest selecting a dish from the shared restaurant menu">
 
+## AI Usage Log
+
+ChatGPT and Codex assisted with development. This log summarizes their contributions by task.
+
+| Task | Assistance and outcome |
+| --- | --- |
+| Architecture | ChatGPT helped explain the design choices around a shared commerce store, HTTP and MCP interfaces, and the separation of model suggestions from checkout authorization. Codex checked those boundaries against the implementation. |
+| Implementation | Codex refined the Groq tool definitions, updated the conversation handler and added regression tests for confirmation and cart limits. It also checked the PostgreSQL implementation against the SQLite behaviour. |
+| Debugging | Codex reproduced two failures in the five-turn order flow. It added “Confirm my order.” to the existing prompt-bound approval check and clarified the Groq tool schema after the model put dietary restrictions into a literal dish-name search. |
+| Testing | Codex ran the automated suites, the 40 official intents, MCP Inspector, browser tests and live Groq and Neon checks. It checked the saved order through a separate database connection and verified the [GitHub Actions run](https://github.com/Manjunath-S-ops/twiggy-genie/actions/runs/51959277110). |
+| Documentation | ChatGPT helped organize the evaluator instructions and explain trade-offs. Codex updated the README, architecture notes and walkthrough, and checked the reported results against the test output. |
+
+**Runtime inference.** The app runs independently of ChatGPT and Codex. In Groq mode, `openai/gpt-oss-20b` is the default model. It can propose `search_restaurants` or `get_menu`. The planner validates the proposal, applies the user's restrictions and executes the read through MCP. Application code handles edits, consent, placement and tracking. The [official evaluation](#evaluation) used the local planner. Its score is separate from the live Groq checks.
+
 ## Choose an AI mode
 
 Use an existing private environment file or copy [.env.example](.env.example) to `.env` locally. Start, development, verification and migration scripts read `.env.local` followed by `.env`. Shell variables take priority. Keep both files out of source control. On a host, set secrets in its environment. The browser never needs a provider key.
@@ -85,7 +123,7 @@ Only configure a provider on an account with approved free access. With an enabl
 
 ## Get a bearer token
 
-`POST /api/eval/token` creates a **fresh isolated user on every call**. Keep the same token throughout a scenario and out of logs, screenshots and commits. Sessions last up to seven days. A restarted server can reuse sessions when the underlying database survives. The examples target localhost. Use the hosted origin only after verifying its deployed version.
+`POST /api/eval/token` creates a **fresh isolated user on every call**. Keep the same token throughout a scenario and out of logs, screenshots and commits. Sessions last up to seven days. A restarted server can reuse sessions when the underlying database survives. For hosted testing, replace `http://127.0.0.1:3000` with `https://twiggy-genie-j9sd.onrender.com` throughout the examples.
 
 ```sh
 curl -sS http://127.0.0.1:3000/api/eval/token \
@@ -209,9 +247,10 @@ The production build also ran the [five-turn regression](tests/regression.test.j
 | MCP Inspector | Discovered and invoked all eight tools over authenticated Streamable HTTP, then checked cancellation and the empty cart. |
 | Chrome via Playwright | Desktop, mobile, accounts, suggestions, live updates, group order, second approval and a late dairy declaration passed. |
 | Production Node build | Passed on Node 22.19 and 24.24 with SQLite. The Neon verifier also exercised all eight tools, checked the cart directly with the server stopped and restored the session and cart after restart. |
-| Deployment configuration | Both YAML files passed their published schemas. Render requires PostgreSQL, uses secure cookies, disables automatic deployment and defaults to the local planner. The Docker engine was unavailable on this Windows machine. |
+| Deployment configuration | Both YAML files passed schema validation. The [Render Blueprint](render.yaml) requires PostgreSQL, uses secure cookies, disables automatic deployment and defaults to the local planner. |
+| Docker image | [GitHub Actions for `67c0f06`](https://github.com/Manjunath-S-ops/twiggy-genie/actions/runs/51959277110) built and started the production image and passed its HTTP and MCP smoke checks. |
 
-`npm run test:regression` runs the 93 conversational and commerce regressions. The Inspector command requires the [local Inspector installation](#connect-an-mcp-client) above. Production checks start the server on loopback. The Neon check uses hosted storage. The Docker image and remote deployment need verification after publishing.
+`npm run test:regression` runs the 93 conversational and commerce regressions. The Inspector command requires the [local Inspector installation](#connect-an-mcp-client) above. Production checks start the server on loopback. The Neon check uses hosted storage.
 
 [Per-intent outcomes](eval-results.json) include responses, failure reasons, tool counts and elapsed time. Recorded on Windows with Node 22.19. The harness creates fresh users, sends the sample text through the chat HTTP endpoint, traverses real loopback MCP calls and answers yes to valid previews. It inspects the original dish records, cart and order history independently. Timing includes chat, automatic follow-ups and verification reads after user creation. The artificial word delay, optional remote model, browser rendering, human response time and hosting cost are excluded. The score is for this finite suite, which repeats some templates across cities.
 
@@ -267,10 +306,10 @@ If local DNS refuses Neon hostnames, `NEON_DNS_FALLBACK=true` enables an optiona
 
 [Deploy Twiggy Genie to Render](https://render.com/deploy?repo=https://github.com/Manjunath-S-ops/twiggy-genie)
 
-The [Blueprint](render.yaml) defines one Free Docker web service and no paid add-ons. It expects an existing PostgreSQL database. It does not provision Neon. Automatic deployment is off. The local Blueprint passed validation against Render's published schema. This revision has not been deployed.
+The [Blueprint](render.yaml) defines one Free Docker web service and no paid add-ons. It expects an existing PostgreSQL database and leaves automatic deployment off. Check the service's deploy history for its active commit.
 
-1. **Before restarting the old service**, export any needed SQLite state while it still exists. [Render Free](https://render.com/docs/free) can discard filesystem changes on sleep, restart or redeployment. The new configuration cannot recover a lost file. Then complete the migration above.
-2. After publication is authorized, confirm the new commit contains the source, lockfile, SQL, tests and build scripts. Verify the Docker CI job. Sign in to Render with GitHub and select the existing service. Avoid creating a duplicate service. Confirm the Free plan with no paid add-ons.
+1. If the service uses SQLite, **export any needed data before restarting it**. [Render Free](https://render.com/docs/free) can discard filesystem changes on sleep, restart or redeployment. Follow the [migration instructions](#postgresql-and-migration) before switching databases.
+2. Check the Docker CI job for the intended commit. Sign in to Render with GitHub and select the existing service. Confirm the Free plan with no paid add-ons.
 3. Set `DATABASE_URL` as a private environment variable, `REQUIRE_POSTGRES=true`, `COOKIE_SECURE=true`, `HOST=0.0.0.0` and `AI_PROVIDER=local`. If using the optional model, select `groq` and add the provider key privately. Set `PUBLIC_ORIGIN` to the HTTPS origin if necessary. An existing service does not automatically acquire new Blueprint settings.
 4. When authorized, manually deploy the intended revision. Verify the health endpoint, mint a new evaluator token, run the smoke test and confirm persisted state after a restart. Allow for a cold start on the free plan.
 

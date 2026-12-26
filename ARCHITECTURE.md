@@ -1,6 +1,6 @@
 # Architecture
 
-## Request path
+## Architecture diagram
 
 One Node service hosts three interfaces. They share a single transactional store. The process boundary stays small enough to run a real Streamable HTTP round trip in tests.
 
@@ -31,6 +31,16 @@ flowchart LR
 - [store.js](src/store.js) owns user sessions, cart edits, revisions, checkout transactions, order history and cancellation.
 - [intent.js](src/intent.js) extracts constraints. [genie.js](src/genie.js) selects the tool sequence, consumes the responses and produces a user-facing answer.
 
+## Engineering trade-offs
+
+| Decision | Benefit | Cost or limit |
+| --- | --- | --- |
+| Run the web UI, REST API and MCP server in one Node service | One deployment shares validation, sessions and checkout logic. | Active chat locks and rate limits live in one process. Running several instances would require coordination across them. |
+| Have Genie use the MCP SDK over loopback | The chat path exercises the same bearer authentication, schemas and tool errors that external clients encounter. | Each tool call adds HTTP and serialization work. A multi-tool conversation also incurs multiple database round trips. |
+| Limit Groq to discovery and keep approval in application code | A model response cannot authorize checkout. The local planner can continue when inference fails. | The local parser needs explicit support for phrasing such as “Confirm my order.” Unrecognized wording can require clarification. |
+| Keep the catalogue in a validated seed and order snapshots in SQL | Evaluations use reproducible menu data. Each order preserves the items, total and delivery details that the user approved. | Menu updates require rebuilding the seed. Storing snapshots duplicates data and requires protecting historical delivery details. |
+| Support local SQLite and hosted PostgreSQL | A local demo can run without credentials. PostgreSQL keeps state across application restarts and serializes checkout per owner. | SQLite serializes operations on one connection. PostgreSQL adds network latency and migration work. The same behaviour must be tested on both. |
+
 ## Dataset boundary
 
 The seed script checks SHA-256 fingerprints of the parsed and reserialized official v1 JSON. Line endings and formatting can vary. Changing a record fails the seed before it replaces the previous output. It checks the six-city catalogue, the 25-dish menu for every restaurant, 3,000 unique dish IDs and the 40 sample requests. It copies only the allowed restaurant fields and publishes the generated file by renaming a temporary file in the same directory.
@@ -46,7 +56,9 @@ The Docker build runs the seed in a separate stage. The final image receives onl
 - [scripts/migrate.js](scripts/migrate.js) applies [postgres.sql](src/postgres.sql) under a transaction-level advisory lock. Its optional import reads a consistent SQLite snapshot, validates the source, locks an empty destination and copies records in source order, including verifier bytes and existing IDs. The source remains unchanged. The migration intentionally refuses to overwrite user data. Use the [migration runbook](README.md#postgresql-and-migration) before switching a running service.
 - The health endpoint checks storage availability. When a configured PostgreSQL connection fails, the service does not create an empty SQLite fallback.
 
-### Tables
+## Data model
+
+The [SQLite schema](src/sqlite.sql) and [PostgreSQL schema](src/postgres.sql) share seven application tables. Each `users.id` can own multiple sessions, cart lines and orders, plus at most one active row in each of `cart_limits`, `approvals` and `invites`. The cart key is `(owner, dish)`. The application resolves each dish ID against the seeded catalogue. PostgreSQL also records applied schema versions in `migrations`.
 
 | Relation | Key and purpose |
 | --- | --- |
@@ -139,6 +151,6 @@ The official benchmark produced identical replies, tool counts, safety outcomes 
 
 All 121 tests passed on both databases. The [conversation regressions](tests/regression.test.js) exercise “Confirm my order.” with current, missing, stale and replayed prompt IDs, including both stages of a high-value order. A separate [migration test](checks/postgres.test.js) verified import, restart, login, state retention and single-use approval across two application instances. Through the SDK, unrestricted search and menu results matched the original dish IDs in all six cities, including the 430 previously omitted zero-spice dishes. A Chrome test also verified that disclosing a dairy allergy after adding paneer blocks review and subsequent approval.
 
-The [local production build](scripts/build.js) uses the sanitized catalogue and locked production dependencies. Running it with `--verify` starts the real entry point and exercises eight tools, bearer authentication, isolation, stale and replayed confirmations, both approval stages and cancellation. The production application passed on SQLite with Node 22.19 and 24.24. The separate Neon PostgreSQL 18.7 check exercised every MCP tool, read the cart through another connection with the server stopped and restored the same cart and session after restart. MCP Inspector independently invoked all eight tools. The Docker engine was unavailable locally and the hosted revision was unchanged.
+The [local production build](scripts/build.js) uses the sanitized catalogue and locked production dependencies. Running it with `--verify` starts the real entry point and exercises eight tools, bearer authentication, isolation, stale and replayed confirmations, both approval stages and cancellation. The production application passed on SQLite with Node 22.19 and 24.24. The separate Neon PostgreSQL 18.7 check exercised every MCP tool, read the cart through another connection with the server stopped and restored the same cart and session after restart. MCP Inspector independently invoked all eight tools. [GitHub Actions](https://github.com/Manjunath-S-ops/twiggy-genie/actions/runs/51959277110) built and started the Docker image for `67c0f06` and passed the container's HTTP and MCP checks.
 
 See the [five-minute interview walkthrough](docs/INTERVIEW.md) for the demo sequence, consent explanation and a catalogue failure.
