@@ -81,6 +81,60 @@ try {
   )
   assert.deepEqual((await (await request('/api/orders', { headers })).json()).orders, [])
   assert.equal((await call('add_to_cart', { mode: 'clear' })).structuredContent.total, 0)
+  // Only a loopback server can opt in to a synthetic order and cancellation.
+  if (process.argv.includes('--checkout')) {
+    assert.equal(base.hostname, '127.0.0.1')
+    const fresh = await request('/api/eval/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ city: 'Bengaluru', diet: 'veg', allergens: ['peanut'], budget: 500 })
+    })
+    const otherToken = (await fresh.json()).token
+    assert(otherToken && token !== otherToken)
+    const other = { Authorization: 'Bearer ' + otherToken, 'Content-Type': 'application/json' }
+    const found = (await call('search_restaurants', { query: 'R001', max_spice: 0 })).structuredContent
+    assert(found.restaurants[0].matching_dishes.every((d) => d.spice_level === 0))
+    const item = menu.dishes.find((d) => d.spice_level === 0)
+    assert(item)
+    const quantity = Math.floor(2000 / item.price) + 1
+    const quote = async () => (await call('preview_order')).structuredContent
+    const submit = ({ confirmation_id }) => call('place_order', { confirmation_id })
+    await call('add_to_cart', { dish_id: item.id })
+    const stale = await quote()
+    const finalCart = (await call('add_to_cart', { dish_id: item.id, quantity, mode: 'set' }))
+      .structuredContent
+    assert(finalCart.total > 2000)
+    assert((await submit(stale)).isError)
+    assert((await call('place_order')).isError)
+    const first = await quote()
+    assert.equal((await (await request('/api/cart', { headers: other })).json()).total, 0)
+    assert.equal(
+      (
+        await request('/api/orders', {
+          headers: other,
+          method: 'POST',
+          body: JSON.stringify({ confirmation_id: first.confirmation_id })
+        })
+      ).status,
+      409
+    )
+    const second = (await submit(first)).structuredContent
+    assert.equal(second.status, 'CONFIRM_AGAIN')
+    assert.deepEqual((await (await request('/api/orders', { headers })).json()).orders, [])
+    assert((await submit(first)).isError)
+    const order = (await submit(second)).structuredContent
+    assert.deepEqual(order.cart, finalCart)
+    assert((await submit(second)).isError)
+    const id = { order_id: order.order_id }
+    assert.equal((await call('track_order', id)).structuredContent.status, 'PLACED')
+    assert.equal((await request('/api/orders/' + order.order_id, { headers: other })).status, 404)
+    assert.equal((await call('cancel_order', id)).structuredContent.status, 'CANCELLED')
+    assert.equal((await call('view_cart')).structuredContent.total, 0)
+    await request('/api/logout', { method: 'POST', headers: other })
+    console.log(
+      'Verified all eight production tools, isolated users, stale IDs, replay and double approval.'
+    )
+  }
   console.log(
     'Passed health, bearer auth, eight MCP tools, diet, allergens and a streamed preview at',
     base.origin

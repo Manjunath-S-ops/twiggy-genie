@@ -11,6 +11,7 @@ COPY package*.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund && mkdir /app/.runtime && chown node:node /app/.runtime
 COPY --from=seed /app/.seed/catalogue.json ./.seed/
 COPY src/ ./src/
+COPY scripts/migrate.js ./scripts/
 COPY public/ ./public/
 ENV NODE_ENV=production PORT=3000 HOST=0.0.0.0 DB_PATH=/app/.runtime/twiggy.sqlite
 USER node

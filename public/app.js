@@ -25,6 +25,7 @@ let profile,
   stream,
   spoken = false,
   busy = false,
+  pendingRevision = -1,
   promptId = null,
   timer,
   recognition
@@ -128,9 +129,11 @@ function drawCart(c) {
       '<div class="totals"><div class="row"><b>Total</b><div class="spacer"></div><b>' +
       money(c.total) +
       '</b></div>' +
-      (c.requires_second_confirmation
-        ? '<p class="warn">Extra confirmation required for this total.</p>'
-        : '<p>Within your ' + money(c.budget) + ' budget</p>') +
+      (c.checkout_blocked
+        ? '<p class="warn">Checkout blocked. Review your restrictions or change the cart.</p>'
+        : c.requires_second_confirmation
+          ? '<p class="warn">Extra confirmation required for this total.</p>'
+          : '<p>Within your ' + money(c.max_total ?? c.budget) + ' budget</p>') +
       '<button class="primary" data-text="Review cart">Review order ' +
       icon('arrow-right') +
       '</button></div>'
@@ -147,6 +150,18 @@ function node(tag, cls, text, parent) {
   parent.append(el)
   return el
 }
+async function syncCart() {
+  if (busy || !cart || pendingRevision <= cart.revision) return
+  const account = await api('profile')
+  if (!account) return
+  const next = await api('cart')
+  if (busy || next.revision <= cart.revision) return
+  profile = account.profile
+  prefs()
+  clearChoices()
+  promptId = null
+  drawCart(next)
+}
 function follow() {
   stream?.close()
   stream = new EventSource('/api/events')
@@ -162,16 +177,8 @@ function follow() {
     }
     orders = data.orders
     if (dialog.open && $('#history')) showOrders()
-    if (cart?.revision !== data.revision && !busy) {
-      const account = await api('profile')
-      if (account) {
-        profile = account.profile
-        prefs()
-        clearChoices()
-        promptId = null
-        drawCart(await api('cart'))
-      }
-    }
+    pendingRevision = Math.max(pendingRevision, data.revision)
+    await syncCart().catch((e) => toast(e.message))
   }
 }
 async function init() {
@@ -242,7 +249,16 @@ async function send(text) {
       promptId = data.prompt_id ?? null
       content.textContent = data.message
       drawCart(data.cart)
-      if (!steps) details.remove()
+      const labels = {
+        local: 'Local planner',
+        groq: 'Groq · MCP tool call',
+        fallback: 'Local fallback',
+        extractor: 'LLM extraction · local tools'
+      }
+      const label = labels[data.agent?.mode] ?? labels.local
+      title.textContent = label + (steps ? ' · ' + steps + ' tool call' + (steps === 1 ? '' : 's') : '')
+      if (!steps) node('div', 'trace', label, details)
+      if (data.agent?.reason) node('div', 'trace', data.agent.reason.replaceAll('_', ' '), details)
       const controls = node('div', 'choices', '', reply)
       for (const choice of data.choices ?? []) node('button', '', choice, controls).dataset.text = choice
       if (spoken && window.speechSynthesis) {
@@ -276,6 +292,7 @@ async function send(text) {
     drawCart(await api('cart'))
   } finally {
     lock(false)
+    await syncCart().catch((e) => toast(e.message))
     scrollDown()
     if (innerWidth > 900) input.focus()
   }

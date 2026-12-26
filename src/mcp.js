@@ -31,7 +31,7 @@ const dish = z.object({
   name: str,
   veg_type: z.enum(['veg', 'egg', 'nonveg']),
   jain_friendly: bool,
-  spice_level: integer,
+  spice_level: integer.min(0).max(5),
   allergens: str.array(),
   price: integer,
   prep_minutes: integer,
@@ -50,6 +50,8 @@ const cart = z.object({
   travel_minutes: integer,
   distance_km: num,
   budget: integer,
+  max_total: integer.optional(),
+  checkout_blocked: bool.optional(),
   over_budget: bool,
   requires_second_confirmation: bool
 })
@@ -75,13 +77,66 @@ const filters = {
   max_price: integer.nonnegative().optional(),
   min_dish_rating: num.min(0).max(5).optional(),
   max_eta_minutes: integer.nonnegative().optional(),
-  min_spice: integer.min(1).max(5).optional(),
-  max_spice: integer.min(1).max(5).optional()
+  min_spice: integer.min(0).max(5).optional(),
+  max_spice: integer.min(0).max(5).optional()
 }
 const expected_revision = integer.nonnegative().optional()
+const addLine = z.strictObject({ dish_id: did, quantity: integer.min(1).max(99).optional() })
+const mutation = z
+  .strictObject({
+    dish_id: did.optional(),
+    restaurant_id: rid.optional(),
+    quantity: integer.min(0).max(99).optional(),
+    mode: z.enum(['add', 'set', 'remove', 'replace', 'clear']).optional(),
+    replace_dish_id: did.optional(),
+    items: z.array(addLine).min(1).max(25).optional(),
+    expected_revision
+  })
+  .refine((a) => {
+    if (a.items)
+      return (!a.mode || a.mode === 'add') && !a.dish_id && !a.replace_dish_id && a.quantity == null
+    if (a.mode === 'clear') return !a.dish_id && !a.replace_dish_id && a.quantity == null
+    if (!a.dish_id || (a.mode === 'replace') !== Boolean(a.replace_dish_id)) return false
+    return a.mode === 'set' ? a.quantity != null : a.quantity !== 0
+  }, 'Supply one dish, a batch of items, or clear. Set needs a quantity. Replace needs both dish IDs.')
+  .meta({
+    anyOf: [
+      { required: ['dish_id'] },
+      { required: ['items'] },
+      { required: ['mode'], properties: { mode: { const: 'clear' } } }
+    ],
+    allOf: [
+      {
+        if: { required: ['mode'], properties: { mode: { const: 'replace' } } },
+        then: { required: ['replace_dish_id', 'dish_id'] }
+      },
+      {
+        if: { required: ['mode'], properties: { mode: { const: 'set' } } },
+        then: { required: ['quantity', 'dish_id'] },
+        else: { properties: { quantity: { minimum: 1 } } }
+      }
+    ]
+  })
+// The SDK requires object roots. Publish the conditional fields as JSON Schema
+// and check the corresponding concrete object at the server boundary too.
+const checkout = z
+  .object({
+    ...order.partial().shape,
+    ...preview.partial().shape,
+    cart,
+    status: z.enum([...order.shape.status.options, 'CONFIRM_AGAIN'])
+  })
+  .refine((v) =>
+    v.status === 'CONFIRM_AGAIN' ? preview.safeParse(v).success : order.safeParse(v).success
+  )
+  .meta({
+    if: { properties: { status: { const: 'CONFIRM_AGAIN' } } },
+    then: { required: ['confirmation_id', 'expires_at', 'stage', 'message'] },
+    else: { required: ['order_id', 'placed_at'] }
+  })
 const tool = (description, shape, output, readOnlyHint = false) => ({
   description,
-  input: z.object(shape).strict(),
+  input: shape instanceof z.ZodObject ? shape : z.object(shape).strict(),
   output,
   readOnlyHint
 })
@@ -114,18 +169,16 @@ export const tools = {
     true
   ),
   add_to_cart: tool(
-    'Add quantity (default one), set quantity, remove, replace a previous dish using replace_dish_id, or clear. Supply dish_id except for clear. Mutations invalidate all previews.',
-    {
-      dish_id: did.optional(),
-      restaurant_id: rid.optional(),
-      quantity: integer.min(0).max(99).optional(),
-      mode: z.enum(['add', 'set', 'remove', 'replace', 'clear']).optional(),
-      replace_dish_id: did.optional(),
-      expected_revision
-    },
+    'Supply dish_id to add (quantity defaults to one), set quantity, remove, or replace replace_dish_id. Alternatively add items [{dish_id, quantity}] atomically from one restaurant. Clear empties the cart and ends its request-specific restrictions. Changes invalidate all previews.',
+    mutation,
     cart
   ),
-  view_cart: tool('Read the current cart and budget flags.', {}, cart, true),
+  view_cart: tool(
+    'Read the current cart and budget flags. max_total is the hard basket limit if supplied. Resolve checkout_blocked before requesting a preview.',
+    {},
+    cart,
+    true
+  ),
   preview_order: tool(
     'Create a single-use preview valid for 5 minutes. Show items, amount, address and ETA and ask for a clear yes before placing.',
     { expected_revision },
@@ -136,12 +189,7 @@ export const tools = {
     {
       confirmation_id: str.min(1).max(160)
     },
-    z.object({
-      ...order.partial().shape,
-      ...preview.partial().shape,
-      cart,
-      status: z.enum([...order.shape.status.options, 'CONFIRM_AGAIN'])
-    })
+    checkout
   ),
   track_order: tool(
     'Read an order owned by this user. Omit order_id to check the latest.',
@@ -152,16 +200,11 @@ export const tools = {
   cancel_order: tool('Cancel a placed or accepted order by id.', { order_id: str.min(1).max(80) }, order)
 }
 
-export function execute(store, id, name, params) {
+export async function execute(store, id, name, params) {
   const spec = tools[name]
   check(Object.hasOwn(tools, name), 'NO_TOOL', 'Unknown tool.', 404)
   const args = spec.input.parse(params)
-  check(
-    name !== 'add_to_cart' || args.mode === 'clear' || args.dish_id,
-    'MISSING_ITEM',
-    'Specify dish_id.'
-  )
-  return spec.output.parse(store.handlers[name](id, args))
+  return spec.output.parse(await store.handlers[name](id, args))
 }
 
 export async function serveMcp(req, res, store, id) {
@@ -177,7 +220,7 @@ export async function serveMcp(req, res, store, id) {
       },
       async (args) => {
         try {
-          const value = execute(store, id, name, args)
+          const value = await execute(store, id, name, args)
           return { content: [{ type: 'text', text: JSON.stringify(value) }], structuredContent: value }
         } catch (e) {
           if (!(e instanceof Problem)) throw e

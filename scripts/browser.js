@@ -88,8 +88,31 @@ try {
     .first()
     .waitFor()
   await guest.close()
+  const safety = await browser.newPage()
+  safety.on('pageerror', (e) => errors.push(e.message))
+  safety.setDefaultTimeout(7000)
+  await safety.goto(h.url)
+  await safety.locator('#prefs b').first().waitFor()
+  async function send(message) {
+    const input = safety.locator('textarea:not([readonly])')
+    await input.fill(message)
+    await input.press('Enter')
+    await input.waitFor()
+  }
+  await send('Add paneer')
+  const approve = safety.getByRole('button', { name: 'Yes', exact: true })
+  await approve.waitFor()
+  await send('I am allergic to dairy')
+  await safety.locator('#cart .warn').filter({ hasText: 'Checkout blocked' }).waitFor()
+  await send('Review cart')
+  assert.equal(await approve.count(), 0)
+  await send('yes')
+  assert.deepEqual((await (await safety.request.get(h.url + '/api/orders')).json()).orders, [])
+  await safety.close()
   assert.deepEqual(errors, [])
-  console.log('Desktop, mobile, SSE, account, suggestions, group order and two-stage checkout passed.')
+  console.log(
+    'Desktop, mobile, SSE, account, suggestions, group order, double approval and allergy blocking passed.'
+  )
 } finally {
   await browser.close()
   h.close()

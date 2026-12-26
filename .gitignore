@@ -5,6 +5,12 @@ node_modules/
 *.sqlite*
 .env*
 !.env.example
+.neon
+.neon/
+*.pem
+*.key
+*.dpapi
+*.pfx
 1797832421911-twiggy_genie_v1/
 *.log
 test-results/

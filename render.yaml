@@ -11,5 +11,9 @@ services:
         value: "true"
       - key: HOST
         value: "0.0.0.0"
-      - key: DB_PATH
-        value: /app/.runtime/twiggy.sqlite
+      - key: DATABASE_URL
+        sync: false
+      - key: REQUIRE_POSTGRES
+        value: "true"
+      - key: AI_PROVIDER
+        value: local

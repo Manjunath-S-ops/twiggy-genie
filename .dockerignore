@@ -10,3 +10,10 @@
 !data/intents.json
 !scripts/
 !scripts/seed.js
+!scripts/migrate.js
+**/.env*
+**/*.sqlite*
+**/*.pem
+**/*.key
+**/*.pfx
+**/*.dpapi

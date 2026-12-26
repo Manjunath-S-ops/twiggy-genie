@@ -37,15 +37,30 @@ const parseQuery = (q) =>
     ])
   )
 
-export function createApp({ file = ':memory:', fast = false, ...settings } = {}) {
+export function createApp({
+  file = ':memory:',
+  fast = false,
+  ai = { provider: 'local' },
+  ...settings
+} = {}) {
   const store = openStore(file, settings)
   const app = express()
   if (process.env.RENDER === 'true') app.set('trust proxy', 1)
   const active = new Set()
   app.disable('x-powered-by')
   app.use(helmet({ contentSecurityPolicy: { directives: { 'upgrade-insecure-requests': null } } }))
-  app.get('/health', (_req, res) => res.json({ ok: true }))
-  app.use(express.static('public'))
+  app.get('/health', async (_req, res) => {
+    try {
+      await store.ready()
+      res.set('X-Twiggy-Service', 'genie').json({ ok: true })
+    } catch {
+      res.status(503).json({ ok: false })
+    }
+  })
+  const assets = express.static('public')
+  app.use((req, res, next) =>
+    req.path === '/mcp' || req.path.startsWith('/api/') ? next() : assets(req, res, next)
+  )
   app.get('/icons.js', (_req, res) =>
     res.sendFile(resolve('node_modules/lucide/dist/umd/lucide.min.js'))
   )
@@ -77,16 +92,18 @@ export function createApp({ file = ':memory:', fast = false, ...settings } = {})
       .find((c) => c.startsWith(cookie + '='))
       ?.slice(cookie.length + 1)
   }
-  app.get('/api/session', (req, res) => {
-    const id = store.identify(browserSession(req))
-    res.json(id ? store.account(id) : null)
+  app.get('/api/session', async (req, res) => {
+    const id = await store.identify(browserSession(req))
+    res.json(id ? await store.account(id) : null)
   })
-  function authenticate(req, res, next) {
+  async function authenticate(req, res, next) {
+    // Short-lived SDK clients can close a request before middleware finishes.
+    if (res.destroyed) return
     const bearer = /^Bearer\s+(\S+)$/i.exec(req.get('authorization'))?.[1]
     const token =
       bearer ??
       (req.route?.path === '/mcp' || req.get('authorization') ? undefined : browserSession(req))
-    const id = store.identify(token)
+    const id = await store.identify(token)
     if (!id)
       return res
         .set('WWW-Authenticate', 'Bearer realm="twiggy"')
@@ -100,7 +117,11 @@ export function createApp({ file = ':memory:', fast = false, ...settings } = {})
     if (req.method !== 'POST') return res.set('Allow', 'POST').sendStatus(405)
     await serveMcp(req, res, store, req.user)
   })
-  const issue = (res, { token }) => res.cookie(cookie, token, sessionOptions).json({ token })
+  const issue = (res, { token }) => {
+    res.cookie(cookie, token, sessionOptions)
+    // Browser sessions use only the HttpOnly cookie. Preserve bearer login for API clients.
+    res.json(res.req.get('sec-fetch-site') || res.req.get('origin') ? { ok: true } : { token })
+  }
   app.post('/api/eval/token', rateLimit({ windowMs: 60000, limit: 200 }), async (req, res) => {
     res.json(await store.create(profileSchema.parse(req.body)))
   })
@@ -118,30 +139,30 @@ export function createApp({ file = ':memory:', fast = false, ...settings } = {})
     issue(res, await store.login(email, password))
   })
   app.use('/api', authenticate)
-  app.post('/api/logout', (req, res) => {
-    store.logout(req.token)
+  app.post('/api/logout', async (req, res) => {
+    await store.logout(req.token)
     res
       .clearCookie(cookie, { httpOnly: true, sameSite: 'strict', secure: sessionOptions.secure })
       .json({ ok: true })
   })
-  app.get('/api/profile', (req, res) => res.json(store.account(req.user)))
-  app.put('/api/profile', (req, res) =>
-    res.json(store.saveProfile(req.user, profileSchema.parse(req.body)))
+  app.get('/api/profile', async (req, res) => res.json(await store.account(req.user)))
+  app.put('/api/profile', async (req, res) =>
+    res.json(await store.saveProfile(req.user, profileSchema.parse(req.body)))
   )
-  app.get('/api/orders', (req, res) => res.json({ orders: store.history(req.user) }))
+  app.get('/api/orders', async (req, res) => res.json({ orders: await store.history(req.user) }))
   const inviteCode = z.string().regex(/^[\w-]{43}$/)
   const groupLimit = rateLimit({ windowMs: 60000, limit: 60, keyGenerator: (req) => req.user })
-  app.get('/api/group', (req, res) => res.json(store.group(req.user)))
-  app.post('/api/group', groupLimit, (req, res) => res.json(store.invite(req.user)))
-  app.delete('/api/group', (req, res) => {
-    store.endGroup(req.user)
+  app.get('/api/group', async (req, res) => res.json(await store.group(req.user)))
+  app.post('/api/group', groupLimit, async (req, res) => res.json(await store.invite(req.user)))
+  app.delete('/api/group', async (req, res) => {
+    await store.endGroup(req.user)
     res.json({ ok: true })
   })
-  app.post('/api/group/menu', groupLimit, (req, res) => {
+  app.post('/api/group/menu', groupLimit, async (req, res) => {
     const input = z.strictObject({ code: inviteCode }).parse(req.body)
-    res.json(store.participate(req.user, input))
+    res.json(await store.participate(req.user, input))
   })
-  app.post('/api/group/add', groupLimit, (req, res) => {
+  app.post('/api/group/add', groupLimit, async (req, res) => {
     const input = z
       .strictObject({
         code: inviteCode,
@@ -149,12 +170,12 @@ export function createApp({ file = ':memory:', fast = false, ...settings } = {})
         revision: z.number().int().nonnegative()
       })
       .parse(req.body)
-    res.json(store.participate(req.user, input))
+    res.json(await store.participate(req.user, input))
   })
   const route =
     (name, params = (req) => req.body ?? {}) =>
-    (req, res) =>
-      res.json(execute(store, req.user, name, params(req)))
+    async (req, res) =>
+      res.json(await execute(store, req.user, name, params(req)))
   app.get(
     '/api/restaurants',
     route('search_restaurants', (req) => parseQuery(req.query))
@@ -179,28 +200,33 @@ export function createApp({ file = ':memory:', fast = false, ...settings } = {})
     '/api/orders/:order_id/cancel',
     route('cancel_order', (req) => req.params)
   )
-  app.get('/api/events', (req, res) => {
+  app.get('/api/events', async (req, res) => {
     res.set({ 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no', Connection: 'keep-alive' })
     res.flushHeaders()
     let previous = '',
       counter = 0
-    function publish() {
-      if (!store.identify(req.token)) return res.end()
-      const orders = store.history(req.user)
-      const revision = store.cart(req.user).revision
-      const fingerprint = JSON.stringify([revision, orders.map((o) => [o.order_id, o.status])])
-      if (previous !== fingerprint) {
-        previous = fingerprint
-        res.write('data: ' + JSON.stringify({ orders, revision }) + '\n\n')
-      } else if (++counter % 15 === 0) res.write(': keepalive\n\n')
+    let timer
+    async function publish() {
+      try {
+        const state = await store.events(req.token, req.user)
+        if (!state || res.destroyed) return res.end()
+        const { revision, orders } = state
+        const fingerprint = JSON.stringify([revision, orders.map((o) => [o.order_id, o.status])])
+        if (previous !== fingerprint) {
+          previous = fingerprint
+          res.write('data: ' + JSON.stringify({ orders, revision }) + '\n\n')
+        } else if (++counter % 15 === 0) res.write(': keepalive\n\n')
+        if (!res.destroyed) timer = setTimeout(publish, fast ? 50 : 1000)
+      } catch {
+        res.end()
+      }
     }
-    const timer = setInterval(publish, fast ? 50 : 1000)
-    res.on('close', () => clearInterval(timer))
-    publish()
+    res.on('close', () => clearTimeout(timer))
+    await publish()
   })
-  app.post('/api/chat/reset', (req, res) => {
+  app.post('/api/chat/reset', async (req, res) => {
     check(!active.has(req.user), 'BUSY', 'Wait for the current reply.', 409)
-    store.reset(req.user)
+    await store.reset(req.user)
     res.json({ ok: true })
   })
   app.post('/api/chat', rateLimit({ windowMs: 60000, limit: 120 }), async (req, res) => {
@@ -213,7 +239,10 @@ export function createApp({ file = ':memory:', fast = false, ...settings } = {})
     res.flushHeaders()
     const emit = (value) => res.write(JSON.stringify(value) + '\n')
     try {
+      const agent = { mode: 'local' }
       const result = await turn({
+        ai,
+        agent,
         store,
         id,
         token: req.token,
@@ -226,9 +255,25 @@ export function createApp({ file = ':memory:', fast = false, ...settings } = {})
         emit({ event: 'delta', text: chunk })
         if (!fast) await sleep(20)
       }
-      emit({ event: 'done', ...result, cart: store.cart(id) })
+      const cart = await store.cart(id)
+      // A group member or an external client may have edited the cart while
+      // the preview was being streamed. Don't pair old consent with new lines.
+      if (
+        result.prompt_id &&
+        (result.prompt_id !== (await store.conversation(id)).prompt_id ||
+          (result.cart && result.cart.revision !== cart.revision))
+      ) {
+        emit({
+          event: 'done',
+          agent,
+          kind: 'clarify',
+          message: 'Your cart changed. Review the updated cart?',
+          choices: ['Review cart'],
+          cart
+        })
+      } else emit({ event: 'done', ...result, cart, agent })
     } catch (error) {
-      console.error('Chat error:', error.message)
+      console.error('Chat processing failed.')
       emit({
         event: 'error',
         message: 'Connection interrupted. Review your cart and orders before retrying.'
@@ -250,7 +295,7 @@ export function createApp({ file = ':memory:', fast = false, ...settings } = {})
       })
     if (error.type === 'entity.parse.failed' || error.status === 413)
       return res.status(error.status).json({ error: 'Invalid request body.' })
-    console.error(error.message)
+    console.error('Request processing failed.')
     res.status(500).json({ error: 'Something went wrong.' })
   })
   return { app, store }

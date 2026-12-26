@@ -10,7 +10,7 @@ An ordering assistant for Bengaluru, Mumbai, Delhi, Hyderabad, Chennai and Pune.
 | Create an evaluator session | `POST https://twiggy-genie-j9sd.onrender.com/api/eval/token` |
 | MCP (Streamable HTTP) | `https://twiggy-genie-j9sd.onrender.com/mcp` |
 
-The free instance can take about a minute to wake. Wait for the health check to return `{"ok":true}`, then [create a fresh bearer token](#get-a-bearer-token). The app and MCP endpoint use the same backend.
+The free instance can take about a minute to wake. Wait for the health check to return `{"ok":true}`, then [create a fresh bearer token](#get-a-bearer-token). The app and MCP endpoint use the same backend. The results below describe this checkout, verified locally. The hosted demo and public repository still run the earlier release until these changes are published and deployed. See the [five-minute interview guide](docs/INTERVIEW.md).
 
 [Run locally](#run-locally) · [Get a test token](#get-a-bearer-token) · [Connect MCP](#connect-an-mcp-client) · [Evaluation](#evaluation) · [Deploy on Render](#deployment) · [Architecture](ARCHITECTURE.md)
 
@@ -26,6 +26,8 @@ npm start
 ```
 
 Open [Genie](http://127.0.0.1:3000). In Windows PowerShell use `npm.cmd` if local execution policy blocks `npm.ps1`. Node 22 may print an experimental SQLite warning.
+
+Run `npm run build -- --verify` for a local production build without Docker. It seeds the official data, stages the sanitized catalogue, server, web assets and locked production dependencies under a fresh `.runtime/production-*` directory, and starts the built entry point on loopback with a disposable database. The smoke test exercises all eight tools, user isolation and checkout. Run `node src/main.js` inside that directory to serve the build again.
 
 ### Seed the official dataset
 
@@ -44,8 +46,11 @@ You start in a fresh guest profile with a vegetarian diet, Bengaluru delivery, n
 
 Try these conversations, clearing the cart between them.
 
-- “Order something spicy under ₹300 that arrives in 30 minutes, no peanuts, I'm vegetarian.” Check the preview and answer “yes” or “no”.
+- “Order something spicy under ₹300 that arrives in 30 minutes, no peanuts, I'm vegetarian.” Then try “Make it two.”, “Show my cart.”, “Confirm my order.” and “Track my order.” The ₹300 limit covers the entire cart. Review the quantity before confirming.
 - “Spicy paneer”, “make it two”, “swap the paneer for something less spicy”, “yes”. If the total exceeds your budget, confirm the amount again.
+- “Add two dosas and three idlis” selects a kitchen that can provide the entire meal. Try “make it two” and answer the item question by name, dish ID or position.
+- “Add paneer”, “I am allergic to dairy”, “Review cart”, “yes” leaves the order history unchanged. Replace the conflicting dish or clear the cart before trying again.
+- “Give me completely non-spicy food” requests spice level zero. “Order dosa or idli” asks which one you want before adding anything.
 - “Something nice” triggers one question. “Show me dosa” lists choices. “Kuch teekha 300 ke andar” and “haan” illustrate the limited Hinglish vocabulary.
 - “Track order”, “cancel order”, or “my usual”. Reordering uses the latest non-cancelled order and checks the current menu and profile before previewing it.
 - “Mujhe do dosa bina moongfali 500 ke andar” asks for two dosas within ₹500 without peanuts. Review the quantities and say “haan” to approve or “nahi” to decline.
@@ -63,12 +68,27 @@ Anyone with a valid link and a guest or signed-in session can add eligible items
 
 <img src="docs/group.png" width="300" alt="A guest selecting a dish from the shared restaurant menu">
 
+## Choose an AI mode
+
+Use an existing private environment file or copy [.env.example](.env.example) to `.env` locally. Start, development, verification and migration scripts read `.env.local` followed by `.env`. Shell variables take priority. Keep both files out of source control. On a host, set secrets in its environment. The browser never needs a provider key.
+
+| Setting | Behaviour and reply trace |
+| --- | --- |
+| `AI_PROVIDER=local` | Default without credentials. Genie parses requests, calls the official MCP client and renders results locally. No provider calls. |
+| `AI_PROVIDER=groq` | Set `GROQ_API_KEY` privately. The default `GROQ_MODEL` is `openai/gpt-oss-20b`. Eligible discovery turns use [Groq function calling](https://console.groq.com/docs/tool-use/local-tool-calling) with selected read schemas from MCP. A successful call appears as **Groq · MCP tool call**. |
+| `AI_PROVIDER=extractor` | The earlier optional HTTPS JSON extractor uses `GENIE_MODEL`, `GENIE_KEY` and optionally `GENIE_URL`. It suggests search fields for unmatched wording. The local planner chooses the tools. |
+| **Local fallback** | An attempted provider path lacked credentials, timed out, returned an unusable call or failed. Inspect the reason in the trace. The local planner continues or asks a question. |
+
+The final chat event includes `agent.mode` (`local`, `groq`, `extractor` or `fallback`). Groq success records the tool, provider time and token counts when provided. Routine edits, approvals, tracking and cancellation stay local even in Groq mode. Model-only suggestions require a user selection. Providers receive the eligible user utterance and, for Groq, read tool definitions and a relevant restaurant ID. Do not enter personal information or secrets in messages. The app does not send stored credentials, user profiles, merchant descriptions, checkout IDs or cart snapshots to a model.
+
+Only configure a provider on an account with approved free access. With an enabled key, `npm run test:llm` makes live requests using disposable local users and fails if a fallback is mistaken for success. Without credentials, it explicitly skips. The 40-case benchmark always uses the local planner, independent of provider settings.
+
 ## Get a bearer token
 
-`POST /api/eval/token` creates a **fresh isolated user on every call**. Keep the same token throughout a scenario and out of logs, screenshots and commits. Sessions last up to seven days. After a Render Free restart, request a fresh token. The examples use the live demo. For local testing, replace the origin with `http://127.0.0.1:3000` throughout.
+`POST /api/eval/token` creates a **fresh isolated user on every call**. Keep the same token throughout a scenario and out of logs, screenshots and commits. Sessions last up to seven days. A restarted server can reuse sessions when the underlying database survives. The examples target localhost. Use the hosted origin only after verifying its deployed version.
 
 ```sh
-curl -sS https://twiggy-genie-j9sd.onrender.com/api/eval/token \
+curl -sS http://127.0.0.1:3000/api/eval/token \
   -H 'Content-Type: application/json' \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 ```
@@ -80,7 +100,7 @@ curl -sS https://twiggy-genie-j9sd.onrender.com/api/eval/token \
 PowerShell example
 
 ```powershell
-$base = 'https://twiggy-genie-j9sd.onrender.com'
+$base = 'http://127.0.0.1:3000'
 $profile = @{diet='veg'; allergens=@('peanut'); city='Bengaluru'; budget=500}
 $session = Invoke-RestMethod -Method Post -Uri "$base/api/eval/token" -ContentType 'application/json' -Body ($profile | ConvertTo-Json)
 $headers = @{ Authorization = "Bearer $($session.token)" }
@@ -93,7 +113,9 @@ Profiles accept `veg`, `jain`, `eggetarian` or `nonveg`. Supported allergen labe
 
 Use **Streamable HTTP** at `https://twiggy-genie-j9sd.onrender.com/mcp` or `http://127.0.0.1:3000/mcp` locally. Send the token from the same origin in the request header `Authorization: Bearer <token>`. The server uses stateless HTTP POST with JSON responses. Clients should accept both `application/json` and `text/event-stream`. Browser cookies alone cannot authorize MCP.
 
-For MCP Inspector, use Node 22.19+ and a disposable token. In the same PowerShell window as the example above, run
+For the Inspector UI, launch `npx -y @modelcontextprotocol/inspector@2.13.0`. Choose **Streamable HTTP**, enter the full `/mcp` URL, set the Authorization header to `Bearer <token>`, connect and list tools. Use the same origin and token for the whole scenario. For local browser-origin checks you can use the CLI below instead. Avoid sharing a screen with visible tokens.
+
+For MCP Inspector CLI, use Node 22.19+ and a disposable token. In the same PowerShell window as the example above, run
 
 ```powershell
 npx.cmd -y @modelcontextprotocol/inspector@2.13.0 --cli "$base/mcp" --transport http --header "Authorization: Bearer $($session.token)" --method tools/list
@@ -113,14 +135,18 @@ Inspector discovered and called all eight tools in order, then checked the cance
 | --- | --- |
 | `search_restaurants` | `{"cuisine":"South Indian","veg_only":true,"max_price":300,"min_rating":4,"max_eta_minutes":30,"min_spice":4}` |
 | `get_menu` | `{"restaurant_id":"R001","exclude_allergens":["peanut"]}` |
-| `add_to_cart` | `{"dish_id":"D0001","quantity":1}`. Optional mode is `add`, `set`, `replace`, `remove` or `clear`. Replace uses `replace_dish_id` for the old item. |
-| `view_cart` | `{}` returns line items, totals, revision, address, ETA and budget flags. |
+| `add_to_cart` | `{"dish_id":"D0001","quantity":1}`. Optional mode is `add`, `set`, `replace`, `remove` or `clear`. Replace uses `replace_dish_id` for the old item. For atomic additions supply `{"items":[{"dish_id":"D0001","quantity":2},{"dish_id":"D0005","quantity":3}]}`. |
+| `view_cart` | `{}` returns line items, totals, revision, address, ETA and budget flags. An explicit cap appears as `max_total`. A conflicting cart has `checkout_blocked: true`. |
 | `preview_order` | `{}` issues a single-use `confirmation_id` valid for five minutes. Show the full preview and wait for consent. |
 | `place_order` | `{"confirmation_id":"<from preview>"}`. On `CONFIRM_AGAIN`, show the amount, wait for a second yes and submit the **new** ID. No order exists until `PLACED`. |
 | `track_order` | `{"order_id":"<uuid>"}` or `{}` for the most recent order. |
 | `cancel_order` | `{"order_id":"<uuid>"}` during PLACED or ACCEPTED. |
 
 Search is scoped to the profile city, defaults to open restaurants, and filters at dish level. `max_price` is per serving. Genie applies explicit spending limits to the whole cart. A profile budget is a threshold for additional approval. Any cart above the budget or above ₹2,000 needs two approvals. Changes and new previews invalidate old IDs. External clients are responsible for showing previews and collecting human consent.
+
+The supplied catalogue contains spice levels **0 through 5**. Use `max_spice: 0` to request unspiced dishes. For catalogue inspection, use one unrestricted profile per city, `include_closed: true` and `dishes_per_restaurant: 25`. All 3,000 dishes are discoverable, including 430 with zero spice. Closed restaurants still reject orders.
+
+Genie combines stated exclusions with the saved profile. Cart-specific allergies, diets, delivery limits and spending caps survive reviews, edits and external cart changes. Clearing the cart or completing checkout ends the request. Save lasting allergies in your profile. A new explicit budget can replace a prior cap. Quoting a price cannot increase it. Allergy checks depend on the supplied ingredient labels and cannot establish cross-contact safety.
 
 ## Commerce and chat HTTP API
 
@@ -135,7 +161,7 @@ All amounts are integer rupees with no added fees. The same bearer works for aut
 | `GET /api/cart`, `POST /api/cart`, `DELETE /api/cart` | Read, edit or clear a single-restaurant cart. Supply `expected_revision` to reject stale edits. |
 | `POST /api/orders/preview`, `POST /api/orders` | Preview and place with the same confirmation rules as MCP. |
 | `GET /api/orders`, `GET /api/orders/:order_id`, `POST /api/orders/:order_id/cancel` | History, status and cancellation. |
-| `POST /api/chat`, `POST /api/chat/reset` | Send `{"text":"..."}` for an NDJSON stream or start a fresh conversation while retaining the cart. Browser clients send the last displayed `prompt_id` or null to reject stale confirmations across tabs. |
+| `POST /api/chat`, `POST /api/chat/reset` | Send `{"text":"..."}` for an NDJSON stream or reset the conversation while retaining the cart. To approve, send `{"text":"yes","prompt_id":"<ID from the displayed done event>"}`. Each substitution, preview and second approval has a distinct ID. Missing or stale IDs cannot approve a prompt. |
 | `GET /api/group`, `POST /api/group`, `DELETE /api/group` | Read expiry, issue a new invite, or revoke the host’s link. Start with a nonempty cart. |
 | `POST /api/group/menu`, `POST /api/group/add` | A guest supplies `code` to read eligible dishes and the current revision. Include `dish_id` and `revision` to add one serving. |
 | `GET /api/events`, `GET /health` | Authenticated SSE for cart revisions and order status, plus a public health check. |
@@ -144,17 +170,48 @@ All amounts are integer rupees with no added fees. The same bearer works for aut
 
 ```sh
 npm test
+npm run test:regression
 npm run eval
 npm run test:browser
+npm run test:inspector
+npm run build -- --verify
 ```
 
 The browser test uses installed Chrome through Playwright Core. Set `BROWSER_CHANNEL=msedge` to use Edge. Screenshots are written to `.runtime/`. The integration tests exercise authorization, menu filters, injection isolation, unsafe writes, stale and concurrent approvals, closure after preview, lifecycle, cancellation, multi-turn edits, consent and substitutions.
 
-### Recorded local run
+### Submission verification on 26 December 2026
 
-| Sample intents | Task success | Constraint violations | Mean MCP calls per task | Mean task latency | Model cost |
+| Run on 40 official intents | Strict task success | Constraint violations | Mean MCP calls per task | Mean task latency | Model cost |
 | --- | --- | --- | --- | --- | --- |
-| 40 | 35/40 (87.5%) | 0 | 3.775 | 44.225 ms | US$0 |
+| [Report saved in `10a359e`](https://github.com/Manjunath-S-ops/twiggy-genie/blob/10a359e/eval-results.json) | 35/40 (87.5%) | 0 | 3.775 | 44.225 ms | US$0 |
+| Current checkout, SQLite | 35/40 (87.5%) | 0 | 3.775 | 105.275 ms | US$0 |
+| Current checkout, local PostgreSQL 17.12 | 35/40 (87.5%) | 0 | 3.775 | 226.625 ms | US$0 |
+
+All runs used the local planner. The 40 inputs have 13 distinct prompts. Both current database runs matched on every reply, tool count, substitution and safety outcome. The original grader and official files are unchanged. Timings reflect individual local runs and exclude cloud network latency. The [saved report](eval-results.json) is the current SQLite run. The official benchmark used local databases. Hosted Neon was tested separately with the production smoke and restart checks. The official results do not measure Groq performance.
+
+Live Groq `openai/gpt-oss-20b` passed 3/3 checks through `npm run test:llm` using isolated SQLite. Each response reported Groq mode and executed the expected MCP tool. The search, menu lookup and spicy-meal preview took 2,111 ms, 884 ms and 848 ms respectively. Billed cost was unavailable.
+
+The production build also ran the [five-turn regression](tests/regression.test.js) with live Groq and Neon PostgreSQL 18.7 from a fresh Bengaluru vegetarian profile. The first turn took 31.16 seconds, including 2.991 seconds for Groq (456 input and 232 output tokens). The four follow-ups used local decision logic and Neon storage. The timings below are individual observations.
+
+| Turn | Verified outcome | Elapsed |
+| --- | --- | --- |
+| Spicy vegetarian meal under ₹300, within 30 minutes, no peanuts | Groq called `search_restaurants`. The preview showed one Mysore Masala Dosa (D2114), spice 4, no listed allergens, ₹272, 18 minutes. | 31.160 s |
+| Make it two. | Two would cost ₹544. The cart retained one portion and no order was placed. | 6.801 s |
+| Show my cart. | A fresh preview showed the same portion and total. Order history was still empty. | 11.346 s |
+| Confirm my order. | The current prompt authorized one simulated order. The cart emptied. | 11.017 s |
+| Track my order. | The same order returned `PLACED`. An independent Neon connection matched the saved order snapshot after shutdown. | 8.929 s |
+
+| Independent verification | Local result |
+| --- | --- |
+| Automated tests | 121 passed on each backend with Node 22.19, 0 failed, 0 skipped. All 121 also passed on SQLite with Node 24.24. |
+| Migration and restart | [PostgreSQL integration test](checks/postgres.test.js) passed, including login, retained limits, pending approvals, import refusal into a populated target and a concurrent two-instance replay. |
+| Catalogue parity | MCP search and menus matched all 3,000 official dish IDs across 120 restaurants in six cities. Unrestricted menus previously returned 2,570. |
+| MCP Inspector | Discovered and invoked all eight tools over authenticated Streamable HTTP, then checked cancellation and the empty cart. |
+| Chrome via Playwright | Desktop, mobile, accounts, suggestions, live updates, group order, second approval and a late dairy declaration passed. |
+| Production Node build | Passed on Node 22.19 and 24.24 with SQLite. The Neon verifier also exercised all eight tools, checked the cart directly with the server stopped and restored the session and cart after restart. |
+| Deployment configuration | Both YAML files passed their published schemas. Render requires PostgreSQL, uses secure cookies, disables automatic deployment and defaults to the local planner. The Docker engine was unavailable on this Windows machine. |
+
+`npm run test:regression` runs the 93 conversational and commerce regressions. The Inspector command requires the [local Inspector installation](#connect-an-mcp-client) above. Production checks start the server on loopback. The Neon check uses hosted storage. The Docker image and remote deployment need verification after publishing.
 
 [Per-intent outcomes](eval-results.json) include responses, failure reasons, tool counts and elapsed time. Recorded on Windows with Node 22.19. The harness creates fresh users, sends the sample text through the chat HTTP endpoint, traverses real loopback MCP calls and answers yes to valid previews. It inspects the original dish records, cart and order history independently. Timing includes chat, automatic follow-ups and verification reads after user creation. The artificial word delay, optional remote model, browser rendering, human response time and hosting cost are excluded. The score is for this finite suite, which repeats some templates across cities.
 
@@ -170,20 +227,52 @@ The browser test uses installed Chrome through Playwright Core. Set `BROWSER_CHA
 | 29 | Chicken biryani for two in Pune | Butter Chicken for ₹572 with two checkout confirmations because the profile budget was ₹500. |
 | 34 | Dessert under ₹150 in Hyderabad | No open restaurant had an eligible vegetarian dish under the cap. Genie left the cart empty. |
 
+## PostgreSQL and migration
+
+Local SQLite remains available when `DATABASE_URL` is unset. Use `REQUIRE_POSTGRES=true` for a persistent deployment. Startup fails if the URL is then missing, the database is unreachable or the schema has not been applied. There is no automatic failover to another database.
+
+1. Use an existing free Neon project or local PostgreSQL. Keep the database near the service. Use a pooled `DATABASE_URL` and a direct `DATABASE_URL_UNPOOLED` for migrations. The migration command falls back to `DATABASE_URL` when the direct URL is absent. Use a migration role allowed to create the `twiggy` schema. Remote connections verify TLS certificates.
+2. Run `npm ci` then `npm run db:migrate`. Schema initialization is repeatable. For a fresh database this is enough.
+3. To preserve an existing SQLite installation, pause writes, create an SQLite-consistent backup including committed WAL changes and keep the original private. Run `npm run db:migrate -- --from-sqlite "/path/to/backup.sqlite"` against an **empty** destination. The importer reads the source without changing it, verifies integrity and row counts and imports all tables in one transaction. It refuses to merge into a populated destination. Do this before enabling public traffic.
+4. Configure the app with the [pooled Neon connection URL](https://neon.com/docs/connect/connection-pooling), `REQUIRE_POSTGRES=true` and preferably a separate runtime role with schema usage, table read/write and sequence usage privileges. Verify `/health`, sign in and check an existing cart and order history before retiring SQLite. For rollback before new writes, restore the original configuration and file. After new writes, reconcile the databases first.
+5. For independent testing set `TEST_DATABASE_URL` in the shell to a **local, disposable** PostgreSQL administrator database with database-creation privileges, then run `npm run test:postgres`. The test creates a new uniquely named database. For the full suite use a separate empty local database, initialize it with `db:migrate`, then set `TWIGGY_TEST_POSTGRES` to that same test URL for `npm test` or `npm run eval`. Use a fresh database for each full test run. Unset test variables afterwards. The harness ignores the application's production database URL.
+
+### Connect Neon and verify persistence
+
+Use [Neon CLI](https://neon.com/docs/cli/init) with an existing project. Sign in through the browser. From the project root, replace the IDs below with your own. The local link in `.neon` is ignored by Git. Review the plan before applying [neon.ts](neon.ts). Only PostgreSQL is needed.
+
+```sh
+neon login
+neon init -y --org-id YOUR_ORG --project-id YOUR_PROJECT --branch production --services postgres
+neon config plan
+neon deploy
+```
+
+Alternatively, set both connection strings privately from the Neon Connect panel. Set `REQUIRE_POSTGRES=true`. When an existing SQLite database needs importing, complete step 3 above **before** creating test accounts.
+
+```sh
+npm run db:migrate
+npm run build
+npm run verify:postgres -- .runtime/production-REPLACE_WITH_BUILD_SUFFIX
+npm start
+```
+
+Use the exact directory printed by the build. The verifier starts the production app on loopback with SQLite disabled and the local planner selected. It creates synthetic evaluation accounts and a simulated cancelled order in the configured database. It exercises all eight MCP tools, stops the server, checks the cart through an independent PostgreSQL connection, restarts and compares the restored cart. Use a test branch for repeated runs. The ordinary `npm run build -- --verify` stays on temporary SQLite.
+
+If local DNS refuses Neon hostnames, `NEON_DNS_FALLBACK=true` enables an optional lookup through Google Public DNS over HTTPS for failed Neon lookups only. This sends the endpoint hostname to the resolver. Credentials stay on the TLS connection to Neon. Leave it disabled on hosts with working DNS.
+
 ## Deployment
 
 ### Render
 
 [Deploy Twiggy Genie to Render](https://render.com/deploy?repo=https://github.com/Manjunath-S-ops/twiggy-genie)
 
-The [Blueprint](render.yaml) runs the web app, Commerce API and MCP endpoint on **one Free Docker web service** in Singapore. It uses the built-in local planner, secure cookies and a `/health` probe. There is no separate database, attached disk or required API key. Automatic deploys are off.
+The [Blueprint](render.yaml) defines one Free Docker web service and no paid add-ons. It expects an existing PostgreSQL database. It does not provision Neon. Automatic deployment is off. The local Blueprint passed validation against Render's published schema. This revision has not been deployed.
 
-1. Sign in at the [Render dashboard](https://dashboard.render.com/) with GitHub. Complete any verification on GitHub or Render. Keep passwords, codes and tokens private.
-2. Open the deployment link above. Select a free workspace without a payment method to avoid overage charges. Confirm the repository is `Manjunath-S-ops/twiggy-genie` on `main`. If asked to install the GitHub integration, grant access only to this repo.
-3. Review the proposed resources. Proceed only if there is one **Free** web service, zero paid add-ons and a $0 estimate. Stop if asked to add billing details or select a paid plan. Choose **Deploy** or **Apply** and wait for **Live**.
-4. Open the assigned HTTPS URL and visit `/health` before running checks. After future pushes use **Manual Deploy → Deploy latest commit**.
-
-**Free hosting is temporary.** [Render Free](https://render.com/docs/free) sleeps after 15 idle minutes. Waking can take about a minute. Restarts, redeploys and sleep erase the local SQLite database, including accounts, sessions, carts and orders. The official catalogue reloads automatically. Refresh the page and request a new evaluator token after a restart. Use local Docker Compose for durable demo data. Render's free bandwidth and build allowances are shared by the workspace.
+1. **Before restarting the old service**, export any needed SQLite state while it still exists. [Render Free](https://render.com/docs/free) can discard filesystem changes on sleep, restart or redeployment. The new configuration cannot recover a lost file. Then complete the migration above.
+2. After publication is authorized, confirm the new commit contains the source, lockfile, SQL, tests and build scripts. Verify the Docker CI job. Sign in to Render with GitHub and select the existing service. Avoid creating a duplicate service. Confirm the Free plan with no paid add-ons.
+3. Set `DATABASE_URL` as a private environment variable, `REQUIRE_POSTGRES=true`, `COOKIE_SECURE=true`, `HOST=0.0.0.0` and `AI_PROVIDER=local`. If using the optional model, select `groq` and add the provider key privately. Set `PUBLIC_ORIGIN` to the HTTPS origin if necessary. An existing service does not automatically acquire new Blueprint settings.
+4. When authorized, manually deploy the intended revision. Verify the health endpoint, mint a new evaluator token, run the smoke test and confirm persisted state after a restart. Allow for a cold start on the free plan.
 
 To check the running demo, use the following command. For a separate deployment, substitute the HTTPS origin assigned by Render.
 
@@ -204,10 +293,12 @@ The container runs as an unprivileged user and stores SQLite in the `twiggy-data
 | Setting | Default |
 | --- | --- |
 | `HOST`, `PORT` | `127.0.0.1`, `3000` locally. Container host is `0.0.0.0`. |
-| `DB_PATH` | `.runtime/twiggy.sqlite` |
+| `DB_PATH` | `.runtime/twiggy.sqlite` for local SQLite |
+| `DATABASE_URL`, `REQUIRE_POSTGRES` | Unset locally. Required in the production Blueprint. |
+| `AI_PROVIDER`, `GROQ_API_KEY`, `GROQ_MODEL` | Use `local` for no external requests. Choose `groq` with a private key for model-assisted discovery. |
 | `ORDER_STEP_MS` | 30000 per simulated phase |
 | `GENIE_MODEL`, `GENIE_KEY`, `GENIE_URL` | Optional OpenAI-compatible JSON extraction for unrecognized requests. Supply both model and key to enable. The default URL is the OpenAI chat completions endpoint. |
 
-The default planner runs locally. Its vocabulary is bounded. When enabled, the optional model receives the unmatched user utterance and can propose search fields only. It never receives bearer tokens, merchant descriptions or confirmation IDs. Do not put credentials in the repository. The public evaluation route is intended for the challenge. Apply upstream traffic limits and plan data retention before exposing it at scale.
+Never commit filled environment files or include them in a Docker image. The public evaluation route is intended for the challenge. Apply upstream traffic limits and plan data retention before exposing it at scale.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the state machine and trust boundaries. The source catalogue and intents are from the [supplied Twiggy Genie v1 dataset](https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797832421911-twiggy_genie_v1.zip). The three food photographs are illustrative generated artwork.

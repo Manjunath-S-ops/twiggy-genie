@@ -11,6 +11,24 @@ export const centres = {
 }
 const aliases = {
   peanuts: 'peanut',
+  ground_nut: 'peanut',
+  ground_nuts: 'peanut',
+  treenut: 'tree_nut',
+  treenuts: 'tree_nut',
+  cashew: 'tree_nut',
+  cashews: 'tree_nut',
+  almonds: 'tree_nut',
+  almond: 'tree_nut',
+  walnuts: 'tree_nut',
+  walnut: 'tree_nut',
+  pistachios: 'tree_nut',
+  pistachio: 'tree_nut',
+  pea_nuts: 'peanut',
+  pea_nut: 'peanut',
+  moongfali: 'peanut',
+  soybean: 'soy',
+  soybeans: 'soy',
+  shell_fish: 'shellfish',
   groundnut: 'peanut',
   groundnuts: 'peanut',
   tree_nuts: 'tree_nut',
@@ -79,6 +97,9 @@ export function travel(r, p) {
   const km = 12742 * Math.asin(Math.sqrt(Math.min(1, a)))
   return { distance_km: +km.toFixed(2), travel_minutes: Math.ceil((km * 60) / 25) }
 }
+export function stricterDiet(...diets) {
+  return ['jain', 'veg', 'eggetarian', 'nonveg'].find((t) => diets.includes(t))
+}
 function allowed(d, t) {
   if (!t || t === 'nonveg') return true
   if (t === 'eggetarian') return d.veg_type !== 'nonveg'
@@ -104,8 +125,8 @@ export function guard(d, p) {
   const r = byRestaurant.get(d.restaurant_id)
   check(r.city === p.city, 'OUTSIDE_CITY', 'This restaurant does not deliver to your city.')
   check(r.is_open, 'CLOSED', 'This restaurant is closed.')
-  check(allowed(d, p.diet), 'DIET', 'This dish conflicts with your diet.')
-  check(!conflicts(d, p.allergens), 'ALLERGEN', 'This dish contains an allergen in your profile.')
+  check(allowed(d, p.diet), 'DIET', d.name + ' conflicts with your diet.')
+  check(!conflicts(d, p.allergens), 'ALLERGEN', d.name + ' contains an excluded allergen.')
   return r
 }
 export function menuFor(r, p, f = {}) {
@@ -122,7 +143,7 @@ export function menuFor(r, p, f = {}) {
         !conflicts(d, [...p.allergens, ...(f.exclude_allergens || [])]) &&
         d.price <= (f.max_price ?? Infinity) &&
         d.price >= (f.min_price ?? 0) &&
-        d.spice_level >= (f.min_spice ?? 1) &&
+        d.spice_level >= (f.min_spice ?? 0) &&
         d.spice_level <= (f.max_spice ?? 5) &&
         d.prep_minutes + trip.travel_minutes <= (f.max_eta_minutes ?? Infinity) &&
         d.rating >= (f.min_dish_rating ?? 0) &&
